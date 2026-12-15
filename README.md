@@ -40,7 +40,8 @@
 
 - AstrBot >= 4.30，< 5
 - 无额外 Python 依赖（使用 AstrBot 自带的 aiohttp、botpy 等依赖）
-- 主要适配 QQ 官方机器人（`qq_official` / `qq_official_webhook`），其他平台会回退为普通 Markdown 卡片
+- 支持平台：QQ 官方机器人（`qq_official`、`qq_official_webhook`）
+- 其他平台暂未完整适配（卡片点击指令依赖 QQ 官方的 `<qqbot-cmd-input>` 语法）
 
 ## 指令
 
