@@ -1,0 +1,15 @@
+name: astrbot_plugin_intro_card
+display_name: 内置指令面板
+short_desc: 卡片式内置指令面板，支持中/繁/英界面、权限标记与 AstrBot 更新管理
+desc: AstrBot 内置指令面板，以卡片展示内置指令、版本信息与更新管理；内容由 AI 模型 DeepSeek 生成，可自由修改、二创与分发
+author: 残月
+version: 1.0.0
+repo: https://github.com/cmy-tech/astrbot_plugin_intro_card
+category: utility
+tags:
+  - 内置指令
+  - 指令面板
+  - 卡片消息
+  - QQ官方机器人
+  - 更新管理
+astrbot_version: ">=4.30,<5"

@@ -1,0 +1,110 @@
+{
+  "title": {
+    "description": "面板标题",
+    "type": "string",
+    "default": "内置指令面板",
+    "hint": "显示在卡片顶部的标题"
+  },
+  "description": {
+    "description": "面板介绍",
+    "type": "text",
+    "default": "AstrBot 内置指令速查",
+    "hint": "卡片中的介绍文字，支持 Markdown"
+  },
+  "show_commands": {
+    "description": "展示指令列表",
+    "type": "bool",
+    "default": true,
+    "hint": "是否在卡片中列出当前启用的内置指令"
+  },
+  "max_commands": {
+    "description": "最多展示指令数",
+    "type": "int",
+    "default": 20,
+    "hint": "卡片中最多展示多少条指令"
+  },
+  "check_update": {
+    "description": "检查最新版本",
+    "type": "bool",
+    "default": true,
+    "hint": "是否在面板中实时显示 GitHub 最新 Release 版本与更新提示（60 秒缓存）"
+  },
+  "locale_by_command": {
+    "description": "按指令语言切换界面",
+    "type": "bool",
+    "default": true,
+    "hint": "开启后 /内置指令 显示简体、/內建指令 显示繁体、/intro 显示英文；关闭后跟随系统语言。也可用 /指令语言开关 切换"
+  },
+  "show_stable_latest": {
+    "description": "显示最新正式版",
+    "type": "bool",
+    "default": true,
+    "hint": "是否在面板中显示最新正式版；可通过 /正式版开关 指令切换，不在面板中展示开关"
+  },
+  "show_beta_latest": {
+    "description": "显示最新测试版",
+    "type": "bool",
+    "default": true,
+    "hint": "是否在面板中显示最新测试版；可通过 /测试版开关 指令切换，不在面板中展示开关"
+  },
+  "update_channel": {
+    "description": "更新版本分类",
+    "type": "string",
+    "default": "stable",
+    "options": [
+      "stable",
+      "beta"
+    ],
+    "labels": [
+      "正式版",
+      "测试版"
+    ],
+    "subtitles": [
+      "只更新到正式版",
+      "可更新到测试版（beta/rc 等）"
+    ],
+    "hint": "更新 AstrBot 时使用的版本分类"
+  },
+  "auto_update": {
+    "description": "自动更新开关",
+    "type": "bool",
+    "default": false,
+    "hint": "开启后定时检查 GitHub 最新版本，发现新版本时自动更新 AstrBot（需管理员指令切换）"
+  },
+  "auto_update_interval": {
+    "description": "自动更新检查间隔（秒）",
+    "type": "int",
+    "default": 3600,
+    "hint": "自动更新开启时，每隔多少秒检查一次最新版本"
+  },
+  "scheduled_update": {
+    "description": "定时更新开关",
+    "type": "bool",
+    "default": false,
+    "hint": "开启后每天在指定时间检查并更新 AstrBot（需管理员指令切换）"
+  },
+  "scheduled_update_time": {
+    "description": "定时更新时间",
+    "type": "string",
+    "default": "04:00",
+    "hint": "每天执行更新的时间，格式 HH:MM（24 小时制）"
+  },
+  "panel_width": {
+    "description": "面板宽度",
+    "type": "int",
+    "default": 520,
+    "hint": "通过 1px 高的占位图片撑开卡片宽度（像素）；填 0 关闭"
+  },
+  "docs_url": {
+    "description": "文档按钮链接",
+    "type": "string",
+    "default": "https://docs.astrbot.app",
+    "hint": "留空则不显示文档按钮"
+  },
+  "github_url": {
+    "description": "GitHub 按钮链接",
+    "type": "string",
+    "default": "https://github.com/AstrBotDevs/AstrBot",
+    "hint": "留空则不显示 GitHub 按钮"
+  }
+}
