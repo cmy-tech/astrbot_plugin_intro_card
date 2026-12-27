@@ -337,6 +337,7 @@ class IntroCard(star.Star):
         """生成面板 Markdown 文本。"""
         locale = _norm_locale(locale)
         t = _PANEL_I18N[locale]
+        logger.info(f"[intro_card] 生成面板文案：{locale}")
         defaults = _PANEL_I18N[_FALLBACK_LOCALE]
         title = self.title
         if title in ("", defaults["default_title"]):
@@ -361,7 +362,9 @@ class IntroCard(star.Star):
         )
         if dashboard_version:
             lines.append(
-                t["version_line"].format(label="**WebUI**", version=dashboard_version)
+                t["version_line"].format(
+                    label="**WebUI**", version=str(dashboard_version).lstrip("v")
+                )
             )
         has_permission_mark = False
         if self.show_commands:
