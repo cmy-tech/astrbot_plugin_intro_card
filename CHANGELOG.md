@@ -2,6 +2,12 @@
 
 > 本插件内容（代码、文案与文档）全由 AI 模型 DeepSeek 生成；内容可自由修改、二创与分发。
 
+## v2.0.1
+
+### 变更
+- 移除所有「本插件未经过任何测试，请谨慎使用」警告文案（`metadata.yaml`、`.astrbot-plugin/i18n/`、README）。
+- 重写并统一插件简介：`metadata.yaml` 的 `short_desc` / `desc`、`.astrbot-plugin/i18n/` 中英文简介、README 开头介绍与「修改与分发」说明。
+
 ## v2.0.0
 
 ### 移除（破坏性变更）
