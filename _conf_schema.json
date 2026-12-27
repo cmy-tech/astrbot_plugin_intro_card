@@ -33,7 +33,7 @@
     "description": "按指令语言切换界面",
     "type": "bool",
     "default": true,
-    "hint": "开启后 /内置指令 显示简体、/內建指令 显示繁体、/intro 显示英文；关闭后跟随系统语言。也可用 /指令语言开关 切换"
+    "hint": "开启后 /内置指令 显示简体、/intro 显示英文；关闭后跟随系统语言。也可用 /指令语言开关 切换"
   },
   "show_stable_latest": {
     "description": "显示最新正式版",

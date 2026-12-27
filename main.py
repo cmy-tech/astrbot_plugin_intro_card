@@ -14,6 +14,7 @@ import re
 import threading
 import time
 from datetime import datetime
+from pathlib import Path
 from urllib.parse import quote
 
 import aiohttp
@@ -37,228 +38,7 @@ _LATEST_RELEASE_API = "https://api.github.com/repos/AstrBotDevs/AstrBot/releases
 _RELEASES_API = "https://api.github.com/repos/AstrBotDevs/AstrBot/releases?per_page=20"
 _CHANNEL_LABELS: dict[str, str] = {"stable": "正式版", "beta": "测试版"}
 
-_PANEL_I18N: dict[str, dict] = {
-    "zh-CN": {
-        "default_title": "内置指令面板",
-        "default_description": "AstrBot 内置指令速查",
-        "current_version": "**当前版本**",
-        "latest_stable": "最新正式版",
-        "latest_beta": "最新测试版",
-        "perm_legend": "🔒 管理员 · 👥 群聊管理员 · 🔀 跟随对话隔离",
-        "click_tip": "点击指令名填入输入框，发送后生效",
-        "btn_update": "🔒更新AstrBot",
-        "btn_auto": "🔒自动更新:{state}",
-        "btn_channel": "🔒分类:{channel}",
-        "btn_scheduled": "🔒定时:{state}{time}",
-        "btn_refresh": "刷新面板",
-        "btn_docs": "官方文档",
-        "state_on": "开",
-        "state_off": "关",
-        "stable": "正式版",
-        "beta": "测试版",
-        "cmd_update": "/更新astrbot",
-        "cmd_auto": "/自动更新",
-        "cmd_channel": "/更新分类",
-        "cmd_scheduled": "/定时更新",
-        "categories": {
-            "常用": "常用",
-            "对话": "对话",
-            "会话变量": "会话变量",
-            "管理": "管理",
-            "更新": "更新",
-            "其他": "其他",
-        },
-    },
-    "zh-TW": {
-        "default_title": "內建指令面板",
-        "default_description": "AstrBot 內建指令速查",
-        "current_version": "**目前版本**",
-        "latest_stable": "最新正式版",
-        "latest_beta": "最新測試版",
-        "perm_legend": "🔒 管理員 · 👥 群聊管理員 · 🔀 跟隨對話隔離",
-        "click_tip": "點擊指令名填入輸入框，發送後生效",
-        "btn_update": "🔒更新AstrBot",
-        "btn_auto": "🔒自動更新:{state}",
-        "btn_channel": "🔒分類:{channel}",
-        "btn_scheduled": "🔒定時:{state}{time}",
-        "btn_refresh": "重新整理",
-        "btn_docs": "官方文件",
-        "state_on": "開",
-        "state_off": "關",
-        "stable": "正式版",
-        "beta": "測試版",
-        "cmd_update": "/更新astrbot",
-        "cmd_auto": "/自動更新",
-        "cmd_channel": "/更新分類",
-        "cmd_scheduled": "/定時更新",
-        "categories": {
-            "常用": "常用",
-            "对话": "對話",
-            "会话变量": "會話變數",
-            "管理": "管理",
-            "更新": "更新",
-            "其他": "其他",
-        },
-    },
-    "en-US": {
-        "default_title": "Built-in Command Panel",
-        "default_description": "AstrBot built-in commands quick reference",
-        "current_version": "**Current Version**",
-        "latest_stable": "Latest Stable",
-        "latest_beta": "Latest Beta",
-        "perm_legend": "🔒 Admin · 👥 Group Admin · 🔀 Follow Isolation",
-        "click_tip": "Click a command name to insert it into the input box",
-        "btn_update": "🔒Update",
-        "btn_auto": "🔒Auto:{state}",
-        "btn_channel": "🔒{channel}",
-        "btn_scheduled": "🔒Daily:{state}",
-        "btn_refresh": "Refresh",
-        "btn_docs": "Docs",
-        "state_on": "On",
-        "state_off": "Off",
-        "stable": "Stable",
-        "beta": "Beta",
-        "cmd_update": "/update_astrbot",
-        "cmd_auto": "/auto_update",
-        "cmd_channel": "/update_channel",
-        "cmd_scheduled": "/scheduled_update",
-        "categories": {
-            "常用": "Common",
-            "对话": "Chat",
-            "会话变量": "Variables",
-            "管理": "Admin",
-            "更新": "Update",
-            "其他": "Other",
-        },
-    },
-}
-
-
-_REPLY_I18N: dict[str, dict[str, str]] = {
-    "zh-CN": {
-        "on": "开启",
-        "off": "关闭",
-        "locale_switch": "按指令语言切换界面已{state}。",
-        "stable_show": "最新正式版显示已{state}。",
-        "beta_show": "最新测试版显示已{state}。",
-        "updating_check": "正在检查并更新 AstrBot...",
-        "update_check_failed": "检查更新失败：无法获取最新{channel}信息。",
-        "update_up_to_date": "已是最新{channel}：v{version}",
-        "update_found": "发现新{channel} v{version}，正在更新 AstrBot，请稍候...",
-        "update_failed": "更新失败：{error}",
-        "update_done_restart": "已更新到 v{version}，正在重启 AstrBot...",
-        "update_restart_failed": "更新完成，但自动重启失败，请手动重启：{error}",
-        "channel_switched": "✅ 更新分类已切换为：{channel}。",
-        "auto_state": "✅ 自动更新已{state}（版本分类：{channel}）。",
-        "auto_state_plain": "✅ 自动更新已{state}。",
-        "scheduled_state": "✅ 定时更新已{state}（每天 {time} 更新）。",
-        "scheduled_usage": "用法：/定时更新 [开|关|HH:MM]",
-        "admin_only": "🔒 该操作仅管理员可用。",
-    },
-    "zh-TW": {
-        "on": "開啟",
-        "off": "關閉",
-        "locale_switch": "依指令語言切換介面已{state}。",
-        "stable_show": "最新正式版顯示已{state}。",
-        "beta_show": "最新測試版顯示已{state}。",
-        "updating_check": "正在檢查並更新 AstrBot...",
-        "update_check_failed": "檢查更新失敗：無法取得最新{channel}資訊。",
-        "update_up_to_date": "已是最新{channel}：v{version}",
-        "update_found": "發現新{channel} v{version}，正在更新 AstrBot，請稍候...",
-        "update_failed": "更新失敗：{error}",
-        "update_done_restart": "已更新到 v{version}，正在重新啟動 AstrBot...",
-        "update_restart_failed": "更新完成，但自動重新啟動失敗，請手動重新啟動：{error}",
-        "channel_switched": "✅ 更新分類已切換為：{channel}。",
-        "auto_state": "✅ 自動更新已{state}（版本分類：{channel}）。",
-        "auto_state_plain": "✅ 自動更新已{state}。",
-        "scheduled_state": "✅ 定時更新已{state}（每天 {time} 更新）。",
-        "scheduled_usage": "用法：/定時更新 [開|關|HH:MM]",
-        "admin_only": "🔒 此操作僅管理員可用。",
-    },
-    "en-US": {
-        "on": "on",
-        "off": "off",
-        "locale_switch": "Command-language interface switching is now {state}.",
-        "stable_show": "Latest stable version display is now {state}.",
-        "beta_show": "Latest beta version display is now {state}.",
-        "updating_check": "Checking and updating AstrBot...",
-        "update_check_failed": "Update check failed: unable to get latest {channel} info.",
-        "update_up_to_date": "Already on the latest {channel}: v{version}",
-        "update_found": "New {channel} v{version} found, updating AstrBot...",
-        "update_failed": "Update failed: {error}",
-        "update_done_restart": "Updated to v{version}, restarting AstrBot...",
-        "update_restart_failed": "Update complete, but auto-restart failed: {error}",
-        "channel_switched": "✅ Update channel switched to: {channel}.",
-        "auto_state": "✅ Auto update is {state} (channel: {channel}).",
-        "auto_state_plain": "✅ Auto update is {state}.",
-        "scheduled_state": "✅ Scheduled update is {state} (daily at {time}).",
-        "scheduled_usage": "Usage: /scheduled_update [on|off|HH:MM]",
-        "admin_only": "🔒 This action is for administrators only.",
-    },
-}
-
-
-def _reply_text(locale: str | None, key: str, **kwargs) -> str:
-    loc = _norm_locale(locale)
-    template = _REPLY_I18N[loc].get(key) or _REPLY_I18N["zh-CN"].get(key, key)
-    try:
-        return template.format(**kwargs)
-    except Exception:
-        return template
-
-
-def _norm_locale(locale: str | None) -> str:
-    value = str(locale or "").lower().replace("_", "-")
-    if value.startswith("en"):
-        return "en-US"
-    if value.startswith(("zh-tw", "zh-hk", "zh-hant")):
-        return "zh-TW"
-    return "zh-CN"
-
-# 内置指令的中文介绍（优先使用 AstrBot 内置 i18n 的实时翻译）。
-_BUILTIN_DESCRIPTIONS: dict[str, str] = {
-    "help": "显示帮助信息",
-    "sid": "获取会话 ID 及相关信息",
-    "name": "设置当前 UMO 的显示名称",
-    "reset": "清空当前对话的上下文",
-    "stop": "停止 Agent 执行",
-    "new_conv": "创建新对话",
-    "stats": "显示当前对话的 Token 用量统计",
-    "provider": "查看或切换模型提供商",
-    "update_dashboard": "更新 AstrBot 管理面板",
-    "set_variable": "设置会话变量",
-    "unset_variable": "移除会话变量",
-}
-
-# 繁体中文指令介绍。
-_BUILTIN_DESCRIPTIONS_TW: dict[str, str] = {
-    "help": "顯示說明",
-    "sid": "取得會話 ID 及相關資訊",
-    "name": "設定目前 UMO 的顯示名稱",
-    "reset": "清除目前對話的上下文",
-    "stop": "停止 Agent 執行",
-    "new_conv": "建立新對話",
-    "stats": "顯示目前對話的 Token 用量統計",
-    "provider": "檢視或切換模型供應商",
-    "update_dashboard": "更新 AstrBot 管理面板",
-    "set_variable": "設定會話變數",
-    "unset_variable": "移除會話變數",
-}
-
-# 面板中每个指令的图标与短标签（按 handler 方法名索引）。
-_BUILTIN_PANEL_ITEMS: dict[str, tuple[str, str]] = {
-    "help": ("📖", "帮助"),
-    "sid": ("🪪", "会话信息"),
-    "name": ("🏷️", "会话别名"),
-    "reset": ("🧹", "重置对话"),
-    "stop": ("⏹️", "停止任务"),
-    "new_conv": ("✨", "新对话"),
-    "stats": ("📊", "用量统计"),
-    "provider": ("🔄", "切换模型"),
-    "update_dashboard": ("⬆️", "更新面板"),
-    "set_variable": ("📝", "设置变量"),
-    "unset_variable": ("🗑️", "移除变量"),
-}
+# 指令分类/权限等内部常量；面板文案与指令图标、短标签见 locales/<locale>.json。
 
 # 无法读取指令列表时使用的兜底清单：(handler 方法名, 指令名)。
 _FALLBACK_COMMANDS: list[tuple[str, str]] = [
@@ -320,6 +100,94 @@ _CATEGORY_ICONS: dict[str, str] = {
 
 _DEFAULT_TITLE = "内置指令面板"
 _DEFAULT_DESCRIPTION = "AstrBot 内置指令速查"
+
+# 语言包：locales/<locale>.json，包含 panel / reply / builtin_descriptions / panel_items。
+# 缺失的键会自动回退到 zh-CN，新增语言只需添加 JSON 文件并加入 _SUPPORTED_LOCALES。
+_LOCALES_DIR = Path(__file__).resolve().parent / "locales"
+_FALLBACK_LOCALE = "zh-CN"
+_SUPPORTED_LOCALES: tuple[str, ...] = ("zh-CN", "en-US")
+
+
+def _read_locale_file(locale: str) -> dict:
+    path = _LOCALES_DIR / f"{locale}.json"
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        logger.warning(f"[intro_card] 缺少语言文件: {path}")
+        return {}
+    except Exception as exc:
+        logger.warning(f"[intro_card] 读取语言文件失败 {path}: {exc}")
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _deep_merge(base: dict, override: dict) -> dict:
+    """递归合并字典：override 中缺失的键沿用 base 的值。"""
+    merged = dict(base)
+    for key, value in override.items():
+        if isinstance(value, dict) and isinstance(merged.get(key), dict):
+            merged[key] = _deep_merge(merged[key], value)
+        else:
+            merged[key] = value
+    return merged
+
+
+def _load_locales() -> dict[str, dict]:
+    base = _read_locale_file(_FALLBACK_LOCALE)
+    locales: dict[str, dict] = {_FALLBACK_LOCALE: base}
+    for locale in _SUPPORTED_LOCALES:
+        if locale == _FALLBACK_LOCALE:
+            continue
+        locales[locale] = _deep_merge(base, _read_locale_file(locale))
+    return locales
+
+
+_LOCALES = _load_locales()
+_PANEL_I18N: dict[str, dict] = {
+    loc: data.get("panel", {}) for loc, data in _LOCALES.items()
+}
+_REPLY_I18N: dict[str, dict[str, str]] = {
+    loc: data.get("reply", {}) for loc, data in _LOCALES.items()
+}
+_BUILTIN_DESCRIPTIONS_I18N: dict[str, dict[str, str]] = {
+    loc: data.get("builtin_descriptions", {}) for loc, data in _LOCALES.items()
+}
+_BUILTIN_DESCRIPTIONS: dict[str, str] = _BUILTIN_DESCRIPTIONS_I18N[_FALLBACK_LOCALE]
+_PANEL_ITEMS_I18N: dict[str, dict[str, list[str]]] = {
+    loc: data.get("panel_items", {}) for loc, data in _LOCALES.items()
+}
+
+
+def _norm_locale(locale: str | None) -> str:
+    value = str(locale or "").lower().replace("_", "-")
+    if value.startswith("en"):
+        return "en-US"
+    return _FALLBACK_LOCALE
+
+
+def _panel_item(
+    handler_name: str, locale: str = "zh-CN"
+) -> tuple[str, str] | None:
+    """返回指令在面板中的 (图标, 短标签)。"""
+    items = _PANEL_ITEMS_I18N.get(_norm_locale(locale)) or _PANEL_ITEMS_I18N[
+        _FALLBACK_LOCALE
+    ]
+    value = items.get(handler_name)
+    if isinstance(value, (list, tuple)) and len(value) == 2:
+        return str(value[0]), str(value[1])
+    return None
+
+
+def _reply_text(locale: str | None, key: str, **kwargs) -> str:
+    loc = _norm_locale(locale)
+    template = _REPLY_I18N[loc].get(key) or _REPLY_I18N[_FALLBACK_LOCALE].get(
+        key, key
+    )
+    try:
+        return template.format(**kwargs)
+    except Exception:
+        return template
+
 
 
 class IntroCard(star.Star):
@@ -430,8 +298,9 @@ class IntroCard(star.Star):
                 continue
             handler_name = item.get("handler_name") or ""
             desc = self._get_command_description(handler_name, item, locale)
-            icon, label = _BUILTIN_PANEL_ITEMS.get(
-                handler_name, ("🔹", desc or name)
+            icon, label = _panel_item(handler_name, locale) or (
+                "🔹",
+                desc or name,
             )
             result.append(
                 {
@@ -449,8 +318,9 @@ class IntroCard(star.Star):
                 if len(result) >= self.max_commands:
                     break
                 desc = self._get_command_description(handler_name, {}, locale)
-                icon, label = _BUILTIN_PANEL_ITEMS.get(
-                    handler_name, ("🔹", desc or name)
+                icon, label = _panel_item(handler_name, locale) or (
+                    "🔹",
+                    desc or name,
                 )
                 result.append(
                     {
@@ -473,29 +343,23 @@ class IntroCard(star.Star):
     def _get_command_description(
         handler_name: str, item: dict, locale: str = "zh-CN"
     ) -> str:
-        """实时获取指令介绍，支持中英文。"""
+        """实时获取指令介绍：优先语言包，其次 AstrBot 内置 i18n，最后 zh-CN。"""
         locale = _norm_locale(locale)
         if handler_name:
-            if locale == "zh-TW" and handler_name in _BUILTIN_DESCRIPTIONS_TW:
-                return _BUILTIN_DESCRIPTIONS_TW[handler_name]
+            local = _BUILTIN_DESCRIPTIONS_I18N.get(locale, {})
+            if handler_name in local:
+                return local[handler_name]
             try:
                 from astrbot.builtin_stars.builtin_commands.i18n import MESSAGES
 
-                if locale == "en-US":
-                    translated = MESSAGES.get("en-US", {}).get(
-                        f"command.{handler_name}"
-                    )
-                    if translated:
-                        return str(translated)
-                elif locale == "zh-CN":
-                    translated = MESSAGES.get("zh-CN", {}).get(
-                        f"command.{handler_name}"
-                    )
-                    if translated and handler_name not in _BUILTIN_DESCRIPTIONS:
-                        return str(translated)
+                translated = MESSAGES.get(locale, {}).get(
+                    f"command.{handler_name}"
+                )
+                if translated:
+                    return str(translated)
             except Exception:
                 pass
-            if locale == "zh-CN" and handler_name in _BUILTIN_DESCRIPTIONS:
+            if handler_name in _BUILTIN_DESCRIPTIONS:
                 return _BUILTIN_DESCRIPTIONS[handler_name]
         raw_desc = (item.get("description") or "").strip().splitlines()
         return raw_desc[0].strip() if raw_desc else ""
@@ -581,7 +445,9 @@ class IntroCard(star.Star):
                     action=Comp.Button.UrlAction(url=self.github_url),
                 )
             )
-        fallback = "发送 /内置指令 可重新打开内置指令面板。"
+        fallback = t.get("action_fallback") or _PANEL_I18N[_FALLBACK_LOCALE].get(
+            "action_fallback", "发送 /内置指令 可重新打开内置指令面板。"
+        )
         return [
             Comp.ActionRow(
                 buttons=update_buttons,
@@ -631,7 +497,7 @@ class IntroCard(star.Star):
             )
             t = _PANEL_I18N[locale]
             channel = channel or self.config.get("update_channel", "stable")
-            channel = "beta" if channel in ("beta", "test", "测试版", "測試版") else "stable"
+            channel = "beta" if channel in ("beta", "test", "测试版") else "stable"
             channel_label = t["beta"] if channel == "beta" else t["stable"]
             latest = await self._fetch_latest_version(channel)
             if not latest:
@@ -1185,7 +1051,7 @@ class IntroCard(star.Star):
 
     @filter.command(
         "内置指令",
-        alias={"intro", "about", "介绍", "介紹", "指令面板", "內建指令", "commands", "panel"},
+        alias={"intro", "about", "介绍", "指令面板", "commands", "panel"},
     )
     async def builtin_panel(self, event: AstrMessageEvent):
         """打开内置指令面板（卡片消息）"""
@@ -1197,13 +1063,7 @@ class IntroCard(star.Star):
         except Exception:
             first = ""
         lower = first.lower()
-        if self.config.get("locale_by_command", True) and first in (
-            "內建指令",
-            "指令面板",
-            "介紹",
-        ):
-            locale = "zh-TW"
-        elif self.config.get("locale_by_command", True) and lower in (
+        if self.config.get("locale_by_command", True) and lower in (
             "intro",
             "about",
             "commands",
@@ -1213,6 +1073,7 @@ class IntroCard(star.Star):
         elif self.config.get("locale_by_command", True) and first in (
             "内置指令",
             "介绍",
+            "指令面板",
         ):
             locale = "zh-CN"
         else:
@@ -1332,18 +1193,18 @@ class IntroCard(star.Star):
     @staticmethod
     def _parse_channel(arg: str) -> str | None:
         value = arg.strip().lower()
-        if value in ("stable", "正式版", "稳定版", "正式", "穩定版", "1"):
+        if value in ("stable", "正式版", "稳定版", "正式", "1"):
             return "stable"
-        if value in ("beta", "test", "测试版", "測試版", "测试", "測試", "2"):
+        if value in ("beta", "test", "测试版", "测试", "2"):
             return "beta"
         return None
 
     @staticmethod
     def _parse_switch(arg: str) -> bool | None:
         value = arg.strip().lower()
-        if value in ("on", "开", "开启", "開", "開啟", "true"):
+        if value in ("on", "开", "开启", "true"):
             return True
-        if value in ("off", "关", "关闭", "關", "關閉", "false"):
+        if value in ("off", "关", "关闭", "false"):
             return False
         return None
 
@@ -1379,7 +1240,7 @@ class IntroCard(star.Star):
 
     @filter.permission_type(filter.PermissionType.ADMIN)
     @filter.command(
-        "指令语言开关", alias={"toggle_locale_by_command", "指令語言開關"}
+        "指令语言开关", alias={"toggle_locale_by_command"}
     )
     async def toggle_locale_by_command(self, event: AstrMessageEvent):
         """切换是否根据指令语言显示界面"""
@@ -1394,7 +1255,7 @@ class IntroCard(star.Star):
 
     @filter.permission_type(filter.PermissionType.ADMIN)
     @filter.command(
-        "正式版开关", alias={"toggle_stable_latest", "正式版開關"}
+        "正式版开关", alias={"toggle_stable_latest"}
     )
     async def toggle_stable_latest(self, event: AstrMessageEvent):
         """切换面板是否显示最新正式版"""
@@ -1410,7 +1271,7 @@ class IntroCard(star.Star):
 
     @filter.permission_type(filter.PermissionType.ADMIN)
     @filter.command(
-        "测试版开关", alias={"toggle_beta_latest", "測試版開關"}
+        "测试版开关", alias={"toggle_beta_latest"}
     )
     async def toggle_beta_latest(self, event: AstrMessageEvent):
         """切换面板是否显示最新测试版"""
@@ -1425,7 +1286,7 @@ class IntroCard(star.Star):
         ).use_t2i(False)
 
     @filter.permission_type(filter.PermissionType.ADMIN)
-    @filter.command("更新分类", alias={"update_channel", "更新分類"})
+    @filter.command("更新分类", alias={"update_channel"})
     async def toggle_update_channel(
         self, event: AstrMessageEvent, arg: str | None = None
     ):
@@ -1444,7 +1305,7 @@ class IntroCard(star.Star):
         ).use_t2i(False)
 
     @filter.permission_type(filter.PermissionType.ADMIN)
-    @filter.command("自动更新", alias={"auto_update", "自動更新"})
+    @filter.command("自动更新", alias={"auto_update"})
     async def toggle_auto_update(
         self, event: AstrMessageEvent, arg: str | None = None
     ):
@@ -1475,7 +1336,7 @@ class IntroCard(star.Star):
         ).use_t2i(False)
 
     @filter.permission_type(filter.PermissionType.ADMIN)
-    @filter.command("定时更新", alias={"scheduled_update", "定時更新"})
+    @filter.command("定时更新", alias={"scheduled_update"})
     async def toggle_scheduled_update(
         self, event: AstrMessageEvent, arg: str | None = None
     ):

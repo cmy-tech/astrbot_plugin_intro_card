@@ -1,0 +1,113 @@
+{
+  "panel": {
+    "default_title": "内置指令面板",
+    "default_description": "AstrBot 内置指令速查",
+    "current_version": "**当前版本**",
+    "latest_stable": "最新正式版",
+    "latest_beta": "最新测试版",
+    "perm_legend": "🔒 管理员 · 👥 群聊管理员 · 🔀 跟随对话隔离",
+    "click_tip": "点击指令名填入输入框，发送后生效",
+    "btn_update": "🔒更新AstrBot",
+    "btn_auto": "🔒自动更新:{state}",
+    "btn_channel": "🔒分类:{channel}",
+    "btn_scheduled": "🔒定时:{state}{time}",
+    "btn_refresh": "刷新面板",
+    "btn_docs": "官方文档",
+    "state_on": "开",
+    "state_off": "关",
+    "stable": "正式版",
+    "beta": "测试版",
+    "cmd_update": "/更新astrbot",
+    "cmd_auto": "/自动更新",
+    "cmd_channel": "/更新分类",
+    "cmd_scheduled": "/定时更新",
+    "categories": {
+      "常用": "常用",
+      "对话": "对话",
+      "会话变量": "会话变量",
+      "管理": "管理",
+      "更新": "更新",
+      "其他": "其他"
+    },
+    "action_fallback": "发送 /内置指令 可重新打开内置指令面板。"
+  },
+  "reply": {
+    "on": "开启",
+    "off": "关闭",
+    "locale_switch": "按指令语言切换界面已{state}。",
+    "stable_show": "最新正式版显示已{state}。",
+    "beta_show": "最新测试版显示已{state}。",
+    "updating_check": "正在检查并更新 AstrBot...",
+    "update_check_failed": "检查更新失败：无法获取最新{channel}信息。",
+    "update_up_to_date": "已是最新{channel}：v{version}",
+    "update_found": "发现新{channel} v{version}，正在更新 AstrBot，请稍候...",
+    "update_failed": "更新失败：{error}",
+    "update_done_restart": "已更新到 v{version}，正在重启 AstrBot...",
+    "update_restart_failed": "更新完成，但自动重启失败，请手动重启：{error}",
+    "channel_switched": "✅ 更新分类已切换为：{channel}。",
+    "auto_state": "✅ 自动更新已{state}（版本分类：{channel}）。",
+    "auto_state_plain": "✅ 自动更新已{state}。",
+    "scheduled_state": "✅ 定时更新已{state}（每天 {time} 更新）。",
+    "scheduled_usage": "用法：/定时更新 [开|关|HH:MM]",
+    "admin_only": "🔒 该操作仅管理员可用。"
+  },
+  "builtin_descriptions": {
+    "help": "显示帮助信息",
+    "sid": "获取会话 ID 及相关信息",
+    "name": "设置当前 UMO 的显示名称",
+    "reset": "清空当前对话的上下文",
+    "stop": "停止 Agent 执行",
+    "new_conv": "创建新对话",
+    "stats": "显示当前对话的 Token 用量统计",
+    "provider": "查看或切换模型提供商",
+    "update_dashboard": "更新 AstrBot 管理面板",
+    "set_variable": "设置会话变量",
+    "unset_variable": "移除会话变量"
+  },
+  "panel_items": {
+    "help": [
+      "📖",
+      "帮助"
+    ],
+    "sid": [
+      "🪪",
+      "会话信息"
+    ],
+    "name": [
+      "🏷️",
+      "会话别名"
+    ],
+    "reset": [
+      "🧹",
+      "重置对话"
+    ],
+    "stop": [
+      "⏹️",
+      "停止任务"
+    ],
+    "new_conv": [
+      "✨",
+      "新对话"
+    ],
+    "stats": [
+      "📊",
+      "用量统计"
+    ],
+    "provider": [
+      "🔄",
+      "切换模型"
+    ],
+    "update_dashboard": [
+      "⬆️",
+      "更新面板"
+    ],
+    "set_variable": [
+      "📝",
+      "设置变量"
+    ],
+    "unset_variable": [
+      "🗑️",
+      "移除变量"
+    ]
+  }
+}
