@@ -4,6 +4,10 @@
 
 一个独立于 AstrBot 内置插件的指令面板插件：在 QQ 官方机器人中以 Markdown 卡片展示 AstrBot 内置指令、权限标记与版本信息，界面语言跟随 AstrBot 系统语言（简体中文 / 英文），不修改 AstrBot 内置插件。
 
+## 演示图
+
+![内置指令面板](./assets/preview-zh-CN.png)
+
 > 从 v2.0.0 起已移除 AstrBot 更新管理功能（`/更新astrbot`、自动更新、定时更新等），更新 AstrBot 请使用 AstrBot 自带功能。
 
 ## 功能特性
@@ -76,6 +80,8 @@ astrbot_plugin_intro_card/
 ├── locales/
 │   ├── zh-CN.json          # 简体中文语言包
 │   └── en-US.json          # 英文语言包
+├── assets/
+│   └── preview-zh-CN.png   # 面板演示图
 └── .astrbot-plugin/i18n/   # 插件市场元数据本地化
 ```
 
