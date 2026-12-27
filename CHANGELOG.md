@@ -2,6 +2,12 @@
 
 > 本插件内容（代码、文案与文档）全由 AI 模型 DeepSeek 生成；内容可自由修改、二创与分发。
 
+## v2.0.6
+
+### 变更
+- 统一各处简介文案为「界面语言跟随 AstrBot 系统语言（简体中文 / 英文）」（`metadata.yaml`、`.astrbot-plugin/i18n/`、README、GitHub 仓库简介）。
+- README 移除「从 v2.0.0 起已移除 AstrBot 更新管理功能」的提示段。
+
 ## v2.0.5
 
 ### 变更

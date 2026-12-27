@@ -2,9 +2,7 @@
 
 > 插件 ID：`astrbot_plugin_intro_card`
 
-一个独立于 AstrBot 内置插件的指令面板插件：在 QQ 官方机器人中以 Markdown 卡片展示 AstrBot 内置指令、权限标记与版本信息，支持简体中文 / 英文界面，不修改 AstrBot 内置插件。
-
-> 从 v2.0.0 起已移除 AstrBot 更新管理功能（`/更新astrbot`、自动更新、定时更新等），更新 AstrBot 请使用 AstrBot 自带功能。
+一个独立于 AstrBot 内置插件的指令面板插件：在 QQ 官方机器人中以 Markdown 卡片展示 AstrBot 内置指令、权限标记与版本信息，界面语言跟随 AstrBot 系统语言（简体中文 / 英文），不修改 AstrBot 内置插件。
 
 ## 功能特性
 
@@ -15,7 +13,7 @@
 - 指令列表自动显示权限标记：`🔒` 仅管理员、`👥` 仅群聊管理员、`🔀` 跟随对话隔离。
 - 显示当前 AstrBot 版本与 WebUI 版本。
 - 底部一排按钮：刷新面板、官方文档、GitHub。
-- 界面支持简体中文、英文，语言跟随 AstrBot 系统语言，语言包拆分在 `locales/` 目录。
+- 界面语言跟随 AstrBot 系统语言（简体中文 / 英文），语言包拆分在 `locales/` 目录。
 - 支持调整卡片宽度，适配手机端阅读。
 
 ## 安装
