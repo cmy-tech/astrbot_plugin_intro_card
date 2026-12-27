@@ -27,7 +27,7 @@
     "description": "按指令语言切换界面",
     "type": "bool",
     "default": true,
-    "hint": "开启后 /内置指令 显示简体、/intro 显示英文；关闭后跟随系统语言。也可用 /指令语言开关 切换"
+    "hint": "开启后 /内置指令 固定显示简体；关闭后跟随 AstrBot 系统语言。也可用 /指令语言开关 切换"
   },
   "panel_width": {
     "description": "面板宽度",

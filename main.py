@@ -611,7 +611,7 @@ class IntroCard(star.Star):
 
     @filter.command(
         "内置指令",
-        alias={"intro", "介绍", "指令面板"},
+        alias={"介绍", "指令面板"},
     )
     async def builtin_panel(self, event: AstrMessageEvent):
         """打开内置指令面板（卡片消息）"""
@@ -620,10 +620,7 @@ class IntroCard(star.Star):
             first = (event.message_str or "").strip().split()[0]
         except Exception:
             first = ""
-        lower = first.lower()
-        if self.config.get("locale_by_command", True) and lower == "intro":
-            locale = "en-US"
-        elif self.config.get("locale_by_command", True) and first in (
+        if self.config.get("locale_by_command", True) and first in (
             "内置指令",
             "介绍",
             "指令面板",
