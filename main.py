@@ -8,21 +8,14 @@
 
 from __future__ import annotations
 
-import asyncio
-import contextlib
 import json
-import re
-import threading
 import time
-from datetime import datetime
 from pathlib import Path
 from urllib.parse import quote
 
-import aiohttp
-
 import astrbot.api.message_components as Comp
 from astrbot.api import logger, star
-from astrbot.api.event import AstrMessageEvent, MessageChain, MessageEventResult, filter
+from astrbot.api.event import AstrMessageEvent, MessageEventResult, filter
 from astrbot.core.config.default import VERSION
 from astrbot.core.dashboard_assets import get_dashboard_version
 
@@ -35,8 +28,6 @@ except Exception:  # pragma: no cover - 非 QQ 官方环境
     Route = None  # type: ignore[assignment,misc]
     Interaction = None  # type: ignore[assignment,misc]
 
-_LATEST_RELEASE_API = "https://api.github.com/repos/AstrBotDevs/AstrBot/releases/latest"
-_RELEASES_API = "https://api.github.com/repos/AstrBotDevs/AstrBot/releases?per_page=20"
 # 指令分类/权限等内部常量；面板文案与指令图标、短标签见 locales/<locale>.json。
 
 # 无法读取指令列表时使用的兜底清单：(handler 方法名, 指令名)。
@@ -55,7 +46,7 @@ _FALLBACK_COMMANDS: list[tuple[str, str]] = [
 ]
 
 # 指令分类（按 handler 方法名索引）。
-_CATEGORY_ORDER: list[str] = ["常用", "对话", "会话变量", "管理", "更新", "其他"]
+_CATEGORY_ORDER: list[str] = ["常用", "对话", "会话变量", "管理", "其他"]
 _COMMAND_CATEGORIES: dict[str, str] = {
     "help": "常用",
     "sid": "常用",
@@ -93,12 +84,8 @@ _CATEGORY_ICONS: dict[str, str] = {
     "对话": "💬",
     "会话变量": "⚙️",
     "管理": "🛡️",
-    "更新": "🆙",
     "其他": "📎",
 }
-
-_DEFAULT_TITLE = "内置指令面板"
-_DEFAULT_DESCRIPTION = "AstrBot 内置指令速查"
 
 # 语言包：locales/<locale>.json，包含 panel / reply / builtin_descriptions / panel_items。
 # 缺失的键会自动回退到 zh-CN，新增语言只需添加 JSON 文件并加入 _SUPPORTED_LOCALES。
@@ -197,8 +184,8 @@ class IntroCard(star.Star):
     def __init__(self, context: star.Context, config: dict | None = None) -> None:
         super().__init__(context, config)
         config = config or {}
-        self.title = str(config.get("title") or _DEFAULT_TITLE)
-        self.description = str(config.get("description") or _DEFAULT_DESCRIPTION)
+        self.title = str(config.get("title") or "").strip()
+        self.description = str(config.get("description") or "").strip()
         self.show_commands = bool(config.get("show_commands", True))
         try:
             self.max_commands = max(1, int(config.get("max_commands", 20)))
@@ -210,34 +197,12 @@ class IntroCard(star.Star):
         self.github_url = str(
             config.get("github_url", "https://github.com/AstrBotDevs/AstrBot") or ""
         ).strip()
-        self.check_update = bool(config.get("check_update", True))
         try:
             self.panel_width = max(0, int(config.get("panel_width", 520)))
         except (TypeError, ValueError):
             self.panel_width = 520
-        self._latest_cache: dict[str, tuple[float, str | None]] = {}
-        self._releases_cache: tuple[float, list[str]] = (0.0, [])
         self.config = config
-        self._update_lock = asyncio.Lock()
-        self._last_auto_check = 0.0
-        self._last_scheduled_date = ""
-        self._notify_umo = ""
         self._locale_pref: dict[str, str] = {}
-        self._update_task: asyncio.Task | None = None
-        self._ensure_update_loop()
-
-    async def terminate(self) -> None:
-        """停止后台定时更新任务。"""
-        if self._update_task is not None:
-            self._update_task.cancel()
-
-    def _ensure_update_loop(self) -> None:
-        if self._update_task is not None and not self._update_task.done():
-            return
-        with contextlib.suppress(RuntimeError):
-            self._update_task = asyncio.get_running_loop().create_task(
-                self._update_loop()
-            )
 
     async def _reply_locale(self, event: AstrMessageEvent) -> str:
         return self._locale_pref.get(
@@ -344,29 +309,9 @@ class IntroCard(star.Star):
         return f'<qqbot-cmd-input text="{value}" show="{value}" />'
 
     def _panel_texts(self, locale: str = "zh-CN") -> dict:
-        """面板按钮的当前文案与开关状态，供卡片按钮与原始键盘共用。"""
+        """面板底部按钮文案，供卡片按钮与原始键盘共用。"""
         t = _PANEL_I18N[_norm_locale(locale)]
-        auto_on = bool(self.config.get("auto_update", False))
-        scheduled_on = bool(self.config.get("scheduled_update", False))
-        scheduled_time = (
-            str(self.config.get("scheduled_update_time", "04:00")).strip() or "04:00"
-        )
         return {
-            "auto_on": auto_on,
-            "scheduled_on": scheduled_on,
-            "update": t["btn_update"],
-            "auto": t["btn_auto"].format(
-                state=t["state_on"] if auto_on else t["state_off"]
-            ),
-            "channel": t["btn_channel"].format(
-                channel=_channel_label(
-                    locale, self.config.get("update_channel", "stable")
-                )
-            ),
-            "scheduled": t["btn_scheduled"].format(
-                state=t["state_on"] if scheduled_on else t["state_off"],
-                time=scheduled_time,
-            ),
             "refresh": t["btn_refresh"],
             "docs": t["btn_docs"],
             "fallback": t.get("action_fallback")
@@ -374,39 +319,16 @@ class IntroCard(star.Star):
         }
 
     def _build_action_rows(self, locale: str = "zh-CN") -> list[Comp.ActionRow]:
-        """构建底部按钮行（更新 / 自动更新 / 分类 / 定时 + 原按钮行）。"""
+        """构建底部按钮行（刷新面板 / 官方文档 / GitHub）。"""
         b = self._panel_texts(locale)
-
-        def callback_button(
-            button_id: str, label: str, active: bool = False
-        ) -> Comp.Button:
-            return Comp.Button(
-                id=button_id,
-                label=label,
-                action=Comp.Button.CallbackAction(data={}),
-                style=(
-                    Comp.Button.Style.SUCCESS if active else Comp.Button.Style.DEFAULT
-                ),
-            )
-
-        update_buttons = [
+        buttons = [
             Comp.Button(
-                id="intro_card:update_astrbot",
-                label=b["update"],
+                id="intro_card:refresh",
+                label=b["refresh"],
                 action=Comp.Button.CallbackAction(data={}),
-                style=Comp.Button.Style.PRIMARY,
-            ),
-            callback_button("intro_card:toggle_auto_update", b["auto"], b["auto_on"]),
+                style=Comp.Button.Style.DEFAULT,
+            )
         ]
-        schedule_buttons = [
-            callback_button("intro_card:toggle_update_channel", b["channel"]),
-            callback_button(
-                "intro_card:toggle_scheduled_update",
-                b["scheduled"],
-                b["scheduled_on"],
-            ),
-        ]
-        buttons = [callback_button("intro_card:refresh", b["refresh"])]
         if self.docs_url:
             buttons.append(
                 Comp.Button(
@@ -424,8 +346,9 @@ class IntroCard(star.Star):
                 )
             )
         return [
-            Comp.ActionRow(buttons=row, action_timeout=300, fallback_text=b["fallback"])
-            for row in (update_buttons, schedule_buttons, buttons)
+            Comp.ActionRow(
+                buttons=buttons, action_timeout=300, fallback_text=b["fallback"]
+            )
         ]
 
     def _save_config(self) -> None:
@@ -444,230 +367,12 @@ class IntroCard(star.Star):
         return new_value
 
     @staticmethod
-    def _admin_denied(
-        event: AstrMessageEvent, locale: str
-    ) -> MessageEventResult | None:
-        """非管理员时返回权限提示结果，管理员返回 None。"""
-        if event.is_admin():
-            return None
-        return event.plain_result(_reply_text(locale, "admin_only")).use_t2i(False)
-
-    async def _notify(self, umo: str, text: str) -> None:
-        if not umo:
-            return
-        try:
-            await self.context.send_message(
-                umo, MessageChain().message(text).use_markdown(False)
-            )
-        except Exception as exc:
-            logger.warning(f"[intro_card] 发送更新通知失败: {exc}")
-
-    async def _perform_update(
-        self,
-        notify_umo: str = "",
-        channel: str | None = None,
-        locale: str | None = None,
-    ) -> bool:
-        """检查并执行 AstrBot 核心更新，成功后重启进程。"""
-        async with self._update_lock:
-            locale = _norm_locale(
-                locale or self._locale_pref.get(notify_umo) or "zh-CN"
-            )
-            t = _PANEL_I18N[locale]
-            channel = channel or self.config.get("update_channel", "stable")
-            channel = "beta" if channel in ("beta", "test", "测试版") else "stable"
-            channel_label = t["beta"] if channel == "beta" else t["stable"]
-            latest = await self._fetch_latest_version(channel)
-            if not latest:
-                await self._notify(
-                    notify_umo,
-                    _reply_text(locale, "update_check_failed", channel=channel_label),
-                )
-                return False
-            if self._version_tuple(latest) <= self._version_tuple(VERSION):
-                await self._notify(
-                    notify_umo,
-                    _reply_text(
-                        locale,
-                        "update_up_to_date",
-                        channel=channel_label,
-                        version=VERSION,
-                    ),
-                )
-                return False
-            await self._notify(
-                notify_umo,
-                _reply_text(
-                    locale,
-                    "update_found",
-                    channel=channel_label,
-                    version=latest,
-                ),
-            )
-            try:
-                from astrbot.core.updater import AstrBotUpdater
-
-                await AstrBotUpdater().update(version=f"v{latest}")
-            except Exception as exc:
-                logger.error(f"[intro_card] 更新 AstrBot 失败: {exc}")
-                await self._notify(
-                    notify_umo, _reply_text(locale, "update_failed", error=exc)
-                )
-                return False
-            await self._notify(
-                notify_umo,
-                _reply_text(locale, "update_done_restart", version=latest),
-            )
-            try:
-                from astrbot.core.process_restart import restart_process
-
-                threading.Thread(
-                    target=restart_process,
-                    args=(3,),
-                    name="intro-card-restart",
-                    daemon=True,
-                ).start()
-            except Exception as exc:
-                logger.error(f"[intro_card] 更新后重启失败: {exc}")
-                await self._notify(
-                    notify_umo,
-                    _reply_text(locale, "update_restart_failed", error=exc),
-                )
-            return True
-
-    async def _update_loop(self) -> None:
-        """后台检查自动更新 / 定时更新开关。"""
-        try:
-            while True:
-                await asyncio.sleep(30)
-                try:
-                    now = datetime.now()
-                    handled = False
-                    if self.config.get("scheduled_update", False):
-                        target = (
-                            str(
-                                self.config.get("scheduled_update_time", "04:00")
-                            ).strip()
-                            or "04:00"
-                        )
-                        date_key = now.strftime("%Y-%m-%d")
-                        if (
-                            now.strftime("%H:%M") == target
-                            and self._last_scheduled_date != date_key
-                        ):
-                            self._last_scheduled_date = date_key
-                            handled = True
-                            await self._perform_update(self._notify_umo)
-                    if not handled and self.config.get("auto_update", False):
-                        try:
-                            interval = max(
-                                60, int(self.config.get("auto_update_interval", 3600))
-                            )
-                        except (TypeError, ValueError):
-                            interval = 3600
-                        if time.monotonic() - self._last_auto_check >= interval:
-                            self._last_auto_check = time.monotonic()
-                            await self._perform_update(self._notify_umo)
-                except asyncio.CancelledError:
-                    raise
-                except Exception as exc:
-                    logger.warning(f"[intro_card] 后台更新检查异常: {exc}")
-        except asyncio.CancelledError:
-            pass
-
-    @staticmethod
-    @staticmethod
     def _version_category(version: str) -> str:
         """根据版本号后缀判断版本分类：stable / beta。"""
         lower = version.lower()
         if any(tag in lower for tag in ("alpha", "beta", "rc", "pre", "dev")):
             return "beta"
         return "stable"
-
-    @staticmethod
-    def _version_sort_key(version: str) -> tuple:
-        """版本号排序键：正式版优先于同版本号的测试版。"""
-        value = version.lstrip("v").strip()
-        m = re.match(r"(\d+)(?:\.(\d+))?(?:\.(\d+))?(?:\.(\d+))?(.*)$", value)
-        if not m:
-            return ((0, 0, 0, 0), 0, "")
-        nums = tuple(int(part or 0) for part in m.groups()[:4])
-        suffix = (m.group(5) or "").strip().lower()
-        return (nums, 1 if not suffix else 0, suffix)
-
-    @staticmethod
-    def _version_tuple(version: str) -> tuple[int, ...]:
-        """将版本号转换为可比较的整数元组。"""
-        nums = re.findall(r"\d+", version.lstrip("v"))
-        return tuple(int(n) for n in nums[:4]) if nums else (0,)
-
-    @staticmethod
-    async def _github_get_json(url: str):
-        """请求 GitHub API 并返回 JSON，非 200 时返回 None。"""
-        timeout = aiohttp.ClientTimeout(total=3)
-        headers = {
-            "Accept": "application/vnd.github+json",
-            "User-Agent": "AstrBot-intro-card-plugin",
-        }
-        async with (
-            aiohttp.ClientSession(timeout=timeout, trust_env=True) as session,
-            session.get(url, headers=headers) as resp,
-        ):
-            if resp.status != 200:
-                return None
-            return await resp.json()
-
-    async def _fetch_release_tags(self) -> list[str]:
-        """获取最近的 Release 标签列表（60 秒缓存）。"""
-        now = time.monotonic()
-        cached_at, cached = self._releases_cache
-        if now - cached_at < 60:
-            return cached
-        tags: list[str] = []
-        try:
-            data = await self._github_get_json(_RELEASES_API)
-            if isinstance(data, list):
-                tags = [
-                    str(item.get("tag_name") or "").strip()
-                    for item in data
-                    if isinstance(item, dict)
-                    and item.get("tag_name")
-                    and not item.get("draft")
-                ]
-        except Exception as exc:
-            logger.debug(f"[intro_card] 获取 Release 列表失败: {exc}")
-        self._releases_cache = (now, tags)
-        return tags
-
-    async def _fetch_latest_version(self, channel: str = "stable") -> str | None:
-        """获取指定版本分类的最新版本号（60 秒缓存）。"""
-        channel = "beta" if channel in ("beta", "test", "测试版") else "stable"
-        now = time.monotonic()
-        cached_at, cached = self._latest_cache.get(channel, (0.0, None))
-        if now - cached_at < 60:
-            return cached
-        latest: str | None = None
-        try:
-            tags = await self._fetch_release_tags()
-            if channel == "beta":
-                # 测试版分类：不区分正式/测试，取版本号最新的那个
-                valid_tags = [tag for tag in tags if tag]
-                if valid_tags:
-                    latest_tag = max(valid_tags, key=self._version_sort_key)
-                    latest = latest_tag.lstrip("v") or None
-            else:
-                data = await self._github_get_json(_LATEST_RELEASE_API)
-                tag = str((data or {}).get("tag_name") or "").strip()
-                latest = tag.lstrip("v") or None
-                if not latest:
-                    for tag in tags:
-                        if self._version_category(tag) == "stable":
-                            latest = tag.lstrip("v") or None
-                            break
-        except Exception as exc:
-            logger.debug(f"[intro_card] 检查最新版本失败: {exc}")
-        self._latest_cache[channel] = (now, latest)
-        return latest
 
     async def _build_markdown_result(self, locale: str = "zh-CN") -> MessageEventResult:
         """构建可点击的内置指令面板卡片（一行一条，带介绍）。"""
@@ -682,16 +387,13 @@ class IntroCard(star.Star):
         """生成面板 Markdown 文本。"""
         locale = _norm_locale(locale)
         t = _PANEL_I18N[locale]
-        title = (
-            t["default_title"]
-            if self.title == _PANEL_I18N["zh-CN"]["default_title"]
-            else self.title
-        )
-        description = (
-            t["default_description"]
-            if self.description == _PANEL_I18N["zh-CN"]["default_description"]
-            else self.description
-        )
+        defaults = _PANEL_I18N[_FALLBACK_LOCALE]
+        title = self.title
+        if title in ("", defaults["default_title"]):
+            title = t["default_title"]
+        description = self.description
+        if description in ("", defaults["default_description"]):
+            description = t["default_description"]
         lines = [f"## {title}"]
         if self.panel_width > 0:
             # 用 1px 高的透明图片撑开卡片宽度（QQ Markdown 支持 #宽px #高px）
@@ -722,16 +424,6 @@ class IntroCard(star.Star):
                     category=cat_label(dashboard_version),
                 )
             )
-        if self.check_update:
-            if self.config.get("show_stable_latest", True):
-                stable_latest = await self._fetch_latest_version("stable")
-                if stable_latest:
-                    lines.append(f"{t['latest_stable']} v{stable_latest}")
-            if self.config.get("show_beta_latest", True):
-                beta_latest = await self._fetch_latest_beta_tag()
-                if beta_latest:
-                    lines.append(f"{t['latest_beta']} v{beta_latest}")
-
         has_permission_mark = False
         if self.show_commands:
             commands = await self._collect_commands(locale)
@@ -765,22 +457,16 @@ class IntroCard(star.Star):
     def _build_raw_keyboard(
         self,
         sender_id: str = "",
-        is_admin: bool = False,
         locale: str = "zh-CN",
         restrict_sender: bool = False,
     ) -> dict:
         """构建 QQ 原始 keyboard：群聊/频道限制仅发送者可点。"""
-        t = _PANEL_I18N[_norm_locale(locale)]
         b = self._panel_texts(locale)
 
-        def permission(allowed: bool = True) -> dict:
+        def permission() -> dict:
             # 单聊对 specify_user_ids 支持不稳定，改用服务端权限校验兜底；
             # 群聊和频道保留仅发送者可点的限制。
-            if not restrict_sender:
-                return {"type": 2}
-            if not allowed:
-                return {"type": 0, "specify_user_ids": ["__astrbot_no_access__"]}
-            if sender_id:
+            if restrict_sender and sender_id:
                 return {"type": 0, "specify_user_ids": [sender_id]}
             return {"type": 2}
 
@@ -793,33 +479,11 @@ class IntroCard(star.Star):
                 }
             }
 
-        def cmd_button(
-            button_id: str,
-            label: str,
-            command: str,
-            style: int = 0,
-            allowed: bool = True,
-        ) -> dict:
-            return {
-                "id": button_id,
-                **render(label, style),
-                "action": {
-                    "type": 2,
-                    "permission": permission(allowed),
-                    "data": command,
-                    "enter": False,
-                },
-            }
-
         def url_button(button_id: str, label: str, url: str) -> dict:
             return {
                 "id": button_id,
                 **render(label, 0),
-                "action": {
-                    "type": 0,
-                    "permission": permission(True),
-                    "data": url,
-                },
+                "action": {"type": 0, "permission": permission(), "data": url},
             }
 
         try:
@@ -832,44 +496,22 @@ class IntroCard(star.Star):
             )
         except Exception:
             refresh_data = "intro_card:refresh"
-        refresh_btn = {
-            "id": "intro_card:refresh",
-            **render(b["refresh"], 0),
-            "action": {
-                "type": 1,
-                "permission": permission(True),
-                "data": refresh_data,
-            },
-        }
-
-        row1 = [
-            cmd_button("cmd_update_astrbot", b["update"], t["cmd_update"], 3, is_admin),
-            cmd_button(
-                "cmd_auto_update",
-                b["auto"],
-                t["cmd_auto"],
-                1 if b["auto_on"] else 0,
-                is_admin,
-            ),
+        row = [
+            {
+                "id": "intro_card:refresh",
+                **render(b["refresh"], 0),
+                "action": {
+                    "type": 1,
+                    "permission": permission(),
+                    "data": refresh_data,
+                },
+            }
         ]
-        row2 = [
-            cmd_button(
-                "cmd_update_channel", b["channel"], t["cmd_channel"], 0, is_admin
-            ),
-            cmd_button(
-                "cmd_scheduled_update",
-                b["scheduled"],
-                t["cmd_scheduled"],
-                1 if b["scheduled_on"] else 0,
-                is_admin,
-            ),
-        ]
-        row3 = [refresh_btn]
         if self.docs_url:
-            row3.append(url_button("intro_card:docs", b["docs"], self.docs_url))
+            row.append(url_button("intro_card:docs", b["docs"], self.docs_url))
         if self.github_url:
-            row3.append(url_button("intro_card:github", "GitHub", self.github_url))
-        return {"content": {"rows": [{"buttons": row} for row in (row1, row2, row3)]}}
+            row.append(url_button("intro_card:github", "GitHub", self.github_url))
+        return {"content": {"rows": [{"buttons": row}]}}
 
     async def _post_qq_api(self, api, route: Route, payload: dict) -> None:
         result = await api._http.request(route, json=payload)
@@ -899,9 +541,7 @@ class IntroCard(star.Star):
             restrict_sender = True
         elif Interaction is not None and isinstance(raw, Interaction):
             restrict_sender = raw.scene in ("group", "guild")
-        keyboard = self._build_raw_keyboard(
-            sender_id, bool(event.is_admin()), locale, restrict_sender
-        )
+        keyboard = self._build_raw_keyboard(sender_id, locale, restrict_sender)
         payload = {
             "msg_type": 2,
             "markdown": {"content": text},
@@ -1000,8 +640,6 @@ class IntroCard(star.Star):
     )
     async def builtin_panel(self, event: AstrMessageEvent):
         """打开内置指令面板（卡片消息）"""
-        self._notify_umo = event.unified_msg_origin
-        self._ensure_update_loop()
         first = ""
         try:
             first = (event.message_str or "").strip().split()[0]
@@ -1032,8 +670,6 @@ class IntroCard(star.Star):
     @filter.button_action("intro_card:refresh")
     async def refresh_panel(self, event: AstrMessageEvent):
         """刷新内置指令面板"""
-        self._notify_umo = event.unified_msg_origin
-        self._ensure_update_loop()
         locale = self._locale_pref.get(
             event.unified_msg_origin
         ) or await self._get_locale(event)
@@ -1041,137 +677,6 @@ class IntroCard(star.Star):
             event.stop_event()
             return
         yield await self._build_markdown_result(locale)
-
-    @filter.button_action("intro_card:update_astrbot")
-    async def button_update_astrbot(self, event: AstrMessageEvent):
-        """按钮：更新 AstrBot"""
-        self._notify_umo = event.unified_msg_origin
-        locale = await self._reply_locale(event)
-        denied = self._admin_denied(event, locale)
-        if denied is not None:
-            yield denied
-            return
-        await event.send(
-            MessageChain()
-            .message(_reply_text(locale, "updating_check"))
-            .use_markdown(False)
-        )
-        await self._perform_update(event.unified_msg_origin, None, locale)
-
-    @filter.button_action("intro_card:toggle_auto_update")
-    async def button_toggle_auto_update(self, event: AstrMessageEvent):
-        """按钮：切换自动更新开关"""
-        self._notify_umo = event.unified_msg_origin
-        locale = await self._reply_locale(event)
-        denied = self._admin_denied(event, locale)
-        if denied is not None:
-            yield denied
-            return
-        new_value = self._flip("auto_update")
-        state = _reply_text(locale, "on" if new_value else "off")
-        yield event.plain_result(
-            _reply_text(locale, "auto_state_plain", state=state)
-        ).use_t2i(False)
-
-    @filter.button_action("intro_card:toggle_update_channel")
-    async def button_toggle_update_channel(self, event: AstrMessageEvent):
-        """按钮：切换更新版本分类"""
-        self._notify_umo = event.unified_msg_origin
-        locale = await self._reply_locale(event)
-        denied = self._admin_denied(event, locale)
-        if denied is not None:
-            yield denied
-            return
-        current = self.config.get("update_channel", "stable")
-        new_value = "stable" if current == "beta" else "beta"
-        self.config["update_channel"] = new_value
-        self._save_config()
-        yield event.plain_result(
-            _reply_text(
-                locale,
-                "channel_switched",
-                channel=_channel_label(locale, new_value),
-            )
-        ).use_t2i(False)
-
-    @filter.button_action("intro_card:toggle_scheduled_update")
-    async def button_toggle_scheduled_update(self, event: AstrMessageEvent):
-        """按钮：切换定时更新开关"""
-        self._notify_umo = event.unified_msg_origin
-        locale = await self._reply_locale(event)
-        denied = self._admin_denied(event, locale)
-        if denied is not None:
-            yield denied
-            return
-        new_value = self._flip("scheduled_update")
-        state = _reply_text(locale, "on" if new_value else "off")
-        target = self.config.get("scheduled_update_time", "04:00")
-        yield event.plain_result(
-            _reply_text(locale, "scheduled_state", state=state, time=target)
-        ).use_t2i(False)
-
-    async def _fetch_latest_beta_tag(self) -> str | None:
-        """获取最新的测试版标签版本号（含 beta/rc 等后缀）。"""
-        now = time.monotonic()
-        cached_at, cached = self._latest_cache.get("beta_tag", (0.0, None))
-        if now - cached_at < 60:
-            return cached
-        latest: str | None = None
-        try:
-            tags = await self._fetch_release_tags()
-            valid = [
-                tag for tag in tags if tag and self._version_category(tag) == "beta"
-            ]
-            if valid:
-                latest = max(valid, key=self._version_sort_key).lstrip("v") or None
-        except Exception as exc:
-            logger.debug(f"[intro_card] 获取最新测试版失败: {exc}")
-        self._latest_cache["beta_tag"] = (now, latest)
-        return latest
-
-    @staticmethod
-    def _parse_channel(arg: str) -> str | None:
-        value = arg.strip().lower()
-        if value in ("stable", "正式版", "稳定版", "正式", "1"):
-            return "stable"
-        if value in ("beta", "test", "测试版", "测试", "2"):
-            return "beta"
-        return None
-
-    @staticmethod
-    def _parse_switch(arg: str) -> bool | None:
-        value = arg.strip().lower()
-        if value in ("on", "开", "开启", "true"):
-            return True
-        if value in ("off", "关", "关闭", "false"):
-            return False
-        return None
-
-    @staticmethod
-    def _parse_time(arg: str) -> str | None:
-        value = arg.strip()
-        m = re.fullmatch(r"(\d{1,2})(?::(\d{1,2}))?", value)
-        if not m:
-            return None
-        hour = int(m.group(1))
-        minute = int(m.group(2) or 0)
-        if 0 <= hour <= 23 and 0 <= minute <= 59:
-            return f"{hour:02d}:{minute:02d}"
-        return None
-
-    @filter.permission_type(filter.PermissionType.ADMIN)
-    @filter.command("更新astrbot", alias={"update_astrbot", "更新AstrBot"})
-    async def update_astrbot(self, event: AstrMessageEvent, arg: str | None = None):
-        """检查并更新 AstrBot 到最新版本"""
-        self._notify_umo = event.unified_msg_origin
-        locale = await self._reply_locale(event)
-        channel = self._parse_channel(arg or "")
-        await event.send(
-            MessageChain()
-            .message(_reply_text(locale, "updating_check"))
-            .use_markdown(False)
-        )
-        await self._perform_update(event.unified_msg_origin, channel, locale)
 
     @filter.permission_type(filter.PermissionType.ADMIN)
     @filter.command("指令语言开关", alias={"toggle_locale_by_command"})
@@ -1183,108 +688,4 @@ class IntroCard(star.Star):
         )
         yield event.plain_result(
             _reply_text(locale, "locale_switch", state=state)
-        ).use_t2i(False)
-
-    @filter.permission_type(filter.PermissionType.ADMIN)
-    @filter.command("正式版开关", alias={"toggle_stable_latest"})
-    async def toggle_stable_latest(self, event: AstrMessageEvent):
-        """切换面板是否显示最新正式版"""
-        locale = await self._reply_locale(event)
-        state = _reply_text(
-            locale, "on" if self._flip("show_stable_latest", True) else "off"
-        )
-        yield event.plain_result(
-            _reply_text(locale, "stable_show", state=state)
-        ).use_t2i(False)
-
-    @filter.permission_type(filter.PermissionType.ADMIN)
-    @filter.command("测试版开关", alias={"toggle_beta_latest"})
-    async def toggle_beta_latest(self, event: AstrMessageEvent):
-        """切换面板是否显示最新测试版"""
-        locale = await self._reply_locale(event)
-        state = _reply_text(
-            locale, "on" if self._flip("show_beta_latest", True) else "off"
-        )
-        yield event.plain_result(_reply_text(locale, "beta_show", state=state)).use_t2i(
-            False
-        )
-
-    @filter.permission_type(filter.PermissionType.ADMIN)
-    @filter.command("更新分类", alias={"update_channel"})
-    async def toggle_update_channel(
-        self, event: AstrMessageEvent, arg: str | None = None
-    ):
-        """切换更新版本分类（正式版 / 测试版）"""
-        self._notify_umo = event.unified_msg_origin
-        locale = await self._reply_locale(event)
-        current = self.config.get("update_channel", "stable")
-        parsed = self._parse_channel(arg or "") if arg else None
-        new_value = parsed or ("stable" if current == "beta" else "beta")
-        self.config["update_channel"] = new_value
-        self._save_config()
-        yield event.plain_result(
-            _reply_text(
-                locale,
-                "channel_switched",
-                channel=_channel_label(locale, new_value),
-            )
-        ).use_t2i(False)
-
-    @filter.permission_type(filter.PermissionType.ADMIN)
-    @filter.command("自动更新", alias={"auto_update"})
-    async def toggle_auto_update(self, event: AstrMessageEvent, arg: str | None = None):
-        """切换自动更新开关"""
-        self._notify_umo = event.unified_msg_origin
-        locale = await self._reply_locale(event)
-        text = (arg or "").strip()
-        new_value = self._parse_switch(text) if text else None
-        channel = self._parse_channel(text) if text else None
-        if channel is not None:
-            self.config["update_channel"] = channel
-            new_value = True
-        if new_value is None:
-            new_value = not bool(self.config.get("auto_update", False))
-        self.config["auto_update"] = new_value
-        self._save_config()
-        state = _reply_text(locale, "on" if new_value else "off")
-        yield event.plain_result(
-            _reply_text(
-                locale,
-                "auto_state",
-                state=state,
-                channel=_channel_label(
-                    locale, self.config.get("update_channel", "stable")
-                ),
-            )
-        ).use_t2i(False)
-
-    @filter.permission_type(filter.PermissionType.ADMIN)
-    @filter.command("定时更新", alias={"scheduled_update"})
-    async def toggle_scheduled_update(
-        self, event: AstrMessageEvent, arg: str | None = None
-    ):
-        """切换定时更新开关或设置定时时间"""
-        self._notify_umo = event.unified_msg_origin
-        locale = await self._reply_locale(event)
-        text = (arg or "").strip()
-        new_value: bool | None = None
-        if text:
-            new_value = self._parse_switch(text)
-            if new_value is None:
-                parsed_time = self._parse_time(text)
-                if parsed_time is None:
-                    yield event.plain_result(
-                        _reply_text(locale, "scheduled_usage")
-                    ).use_t2i(False)
-                    return
-                self.config["scheduled_update_time"] = parsed_time
-                new_value = True
-        if new_value is None:
-            new_value = not bool(self.config.get("scheduled_update", False))
-        self.config["scheduled_update"] = new_value
-        self._save_config()
-        state = _reply_text(locale, "on" if new_value else "off")
-        target = self.config.get("scheduled_update_time", "04:00")
-        yield event.plain_result(
-            _reply_text(locale, "scheduled_state", state=state, time=target)
         ).use_t2i(False)

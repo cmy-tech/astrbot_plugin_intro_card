@@ -2,6 +2,21 @@
 
 > 本插件内容（代码、文案与文档）全由 AI 模型 DeepSeek 生成；内容可自由修改、二创与分发。
 
+## v2.0.0
+
+### 移除（破坏性变更）
+- 移除 AstrBot 更新管理功能：`/更新astrbot`、`/自动更新`、`/定时更新`、`/更新分类`、`/正式版开关`、`/测试版开关` 指令，以及后台自动/定时更新任务与更新后重启 AstrBot 的逻辑（相关能力与 AstrBot 自带更新器重复，且由面板插件重启进程风险较大）。
+- 面板不再请求 GitHub API 显示最新正式版 / 最新测试版，仅显示当前 AstrBot 与 WebUI 版本。
+- 移除底部更新相关按钮（更新 AstrBot / 自动更新 / 分类 / 定时），底部仅保留「刷新面板 / 官方文档 / GitHub」一排按钮。
+- 移除配置项：`check_update`、`show_stable_latest`、`show_beta_latest`、`update_channel`、`auto_update`、`auto_update_interval`、`scheduled_update`、`scheduled_update_time`。
+- 移除对应语言包键（`btn_update`、`btn_auto`、`btn_channel`、`btn_scheduled`、`cmd_*`、`state_on/off`、`latest_*`、所有更新/开关回复文案）与「更新」分类。
+- 移除已过期的演示截图（`assets/`），README 同步删去演示图与更新管理说明。
+
+### 优化
+- 清理更新管理代码后 `main.py` 由 1290 行缩减至约 690 行，移除 `aiohttp`、`threading`、`datetime` 等不再需要的依赖。
+- `title` / `description` 留空或等于默认值时自动使用当前语言的默认标题与简介，不再依赖中文字符串比较。
+- QQ 原始键盘与卡片按钮只保留一排底部按钮，权限判断逻辑相应简化。
+
 ## v1.1.1
 
 ### 优化
