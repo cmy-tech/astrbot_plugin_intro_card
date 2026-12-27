@@ -2,75 +2,29 @@
 
 > 本插件内容（代码、文案与文档）全由 AI 模型 DeepSeek 生成；内容可自由修改、二创与分发。
 
-## v2.0.9
-
-### 修复
-- 修复 WebUI 版本号重复 `v` 的问题（`data/dist/assets/version` 自带 `v` 前缀，面板显示为 `WebUI vv4.30.5`）。
-- 渲染面板时新增一条 INFO 日志（`[intro_card] 生成面板文案：zh-CN`），便于确认当前生效的面板文案版本。
-
-## v2.0.8
-
-### 优化
-- 整体润色面板中文 / 英文文案：权限图例（「仅管理员 / 仅群聊管理员 / 按会话隔离」）、点击提示、指令介绍与 `action_fallback`，并修正英文 `action_fallback` 仍引用已移除的 `/intro` 的问题。
-- 指令介绍更清楚：如「获取当前会话 ID 等信息」「设置当前会话的显示名称」「查看当前对话的 Token 用量」「停止当前 Agent 任务」等。
-- `locales` 中 `panel_items` 精简为纯图标映射，移除未使用的短标签字段，对应 `_panel_item` 改为 `_panel_icon`。
-
-## v2.0.7
-
-### 变更
-- README 恢复保留「从 v2.0.0 起已移除 AstrBot 更新管理功能」提示。
-
-## v2.0.6
-
-### 变更
-- 统一各处简介文案为「界面语言跟随 AstrBot 系统语言（简体中文 / 英文）」（`metadata.yaml`、`.astrbot-plugin/i18n/`、README、GitHub 仓库简介）。
-- README 移除「从 v2.0.0 起已移除 AstrBot 更新管理功能」的提示段。
-
-## v2.0.5
-
-### 变更
-- 移除 `/内置指令` 的别名（`/介绍`、`/指令面板`），只保留唯一指令 `/内置指令`。
-- 移除 `/指令语言开关` 指令及 `locale_by_command` 配置项，界面语言固定跟随 AstrBot 系统语言。
-- 清理随之不再使用的 `_REPLY_I18N`、`_reply_text`、`_reply_locale`、`_flip`、`_save_config` 与语言包 `reply` 段。
-- README 同步更新指令表、配置项、权限说明与界面语言说明。
-
-## v2.0.4
-
-### 变更
-- 移除英文别名 `/intro`，面板仅保留 `/内置指令` 及别名 `/介绍`、`/指令面板`。
-- 英文界面改为仅跟随系统语言（`/指令语言开关` 关闭时）；`/指令语言开关` 的说明与配置提示同步更新。
-
-## v2.0.3
-
-### 变更
-- 英文指令别名精简为仅保留 `/intro`，移除 `/about`、`/commands`、`/panel`。
-
-## v2.0.2
-
-### 变更
-- 版本信息不再显示「（正式版）/（测试版）」分类后缀，只显示版本号（如 `**当前版本** v4.30.5`、`**WebUI** v4.30.5`）。
-- 移除由此不再使用的 `_channel_label`、`_version_category` 及语言包中的 `stable` / `beta` 文案。
-
-## v2.0.1
-
-### 变更
-- 移除所有「本插件未经过任何测试，请谨慎使用」警告文案（`metadata.yaml`、`.astrbot-plugin/i18n/`、README）。
-- 重写并统一插件简介：`metadata.yaml` 的 `short_desc` / `desc`、`.astrbot-plugin/i18n/` 中英文简介、README 开头介绍与「修改与分发」说明。
-
 ## v2.0.0
 
 ### 移除（破坏性变更）
 - 移除 AstrBot 更新管理功能：`/更新astrbot`、`/自动更新`、`/定时更新`、`/更新分类`、`/正式版开关`、`/测试版开关` 指令，以及后台自动/定时更新任务与更新后重启 AstrBot 的逻辑（相关能力与 AstrBot 自带更新器重复，且由面板插件重启进程风险较大）。
 - 面板不再请求 GitHub API 显示最新正式版 / 最新测试版，仅显示当前 AstrBot 与 WebUI 版本。
 - 移除底部更新相关按钮（更新 AstrBot / 自动更新 / 分类 / 定时），底部仅保留「刷新面板 / 官方文档 / GitHub」一排按钮。
-- 移除配置项：`check_update`、`show_stable_latest`、`show_beta_latest`、`update_channel`、`auto_update`、`auto_update_interval`、`scheduled_update`、`scheduled_update_time`。
-- 移除对应语言包键（`btn_update`、`btn_auto`、`btn_channel`、`btn_scheduled`、`cmd_*`、`state_on/off`、`latest_*`、所有更新/开关回复文案）与「更新」分类。
-- 移除已过期的演示截图（`assets/`），README 同步删去演示图与更新管理说明。
+- 移除配置项：`check_update`、`show_stable_latest`、`show_beta_latest`、`update_channel`、`auto_update`、`auto_update_interval`、`scheduled_update`、`scheduled_update_time`、`locale_by_command`。
+- 移除指令别名（`/介绍`、`/指令面板`、`/intro` 等）与 `/指令语言开关`，仅保留唯一指令 `/内置指令`；界面语言固定跟随 AstrBot 系统语言（简体中文 / 英文）。
+- 移除繁体中文界面、繁体指令别名与插件市场繁体元数据（`.astrbot-plugin/i18n/zh-TW.json`）。
+- 移除语言包中更新/开关相关键、回复文案 `reply` 段与未使用的指令短标签字段。
 
 ### 优化
-- 清理更新管理代码后 `main.py` 由 1290 行缩减至约 690 行，移除 `aiohttp`、`threading`、`datetime` 等不再需要的依赖。
-- `title` / `description` 留空或等于默认值时自动使用当前语言的默认标题与简介，不再依赖中文字符串比较。
-- QQ 原始键盘与卡片按钮只保留一排底部按钮，权限判断逻辑相应简化。
+- 面板文案与内置指令介绍整体润色（权限图例「仅管理员 / 仅群聊管理员 / 按会话隔离」、点击提示、指令介绍与英文文案同步）。
+- 版本信息仅显示版本号，不再显示「（正式版）/（测试版）」分类后缀，并修复 WebUI 版本重复 `v` 的问题。
+- 语言包拆分到 `locales/zh-CN.json`、`locales/en-US.json`，缺失的键自动回退 `zh-CN`。
+- 清理更新管理与冗余代码，`main.py` 由 1506 行缩减至约 600 行，移除 `aiohttp`、`threading`、`datetime` 等不再需要的依赖。
+- `title` / `description` 留空或等于默认值时自动使用当前语言的默认标题与简介。
+- QQ 原始键盘与卡片按钮仅保留一排按钮，权限判断逻辑简化。
+- 面板渲染时记录一条 INFO 日志（`[intro_card] 生成面板文案：zh-CN`），便于确认当前生效的文案。
+
+### 文档
+- 重写并统一插件简介（`metadata.yaml`、`.astrbot-plugin/i18n/`、README、GitHub 仓库简介），移除「本插件未经过任何测试」警告。
+- README 新增演示图（`assets/preview-zh-CN.png`）与目录结构说明，更新指令表、配置项、权限说明与界面语言说明。
 
 ## v1.1.1
 
