@@ -13,9 +13,9 @@
 - 实时读取 AstrBot 指令列表、介绍、权限与重命名状态，AstrBot 升级后自动同步。
 - 指令项使用 QQ 官方 `<qqbot-cmd-input>`，点击后把 `/指令` 填入输入框，确认发送后生效。
 - 指令列表自动显示权限标记：`🔒` 仅管理员、`👥` 仅群聊管理员、`🔀` 跟随对话隔离。
-- 显示当前 AstrBot 版本与 WebUI 版本及版本分类。
+- 显示当前 AstrBot 版本与 WebUI 版本。
 - 底部一排按钮：刷新面板、官方文档、GitHub。
-- 支持简体中文、英文界面，界面与操作回复均随语言切换，语言包拆分在 `locales/` 目录。
+- 界面支持简体中文、英文，语言跟随 AstrBot 系统语言，语言包拆分在 `locales/` 目录。
 - 支持调整卡片宽度，适配手机端阅读。
 
 ## 安装
@@ -34,8 +34,7 @@
 
 | 指令 | 权限 | 说明 |
 | --- | --- | --- |
-| `/内置指令` | 所有人 | 打开内置指令面板；别名 `/介绍`、`/指令面板` |
-| `/指令语言开关` | 管理员 | 切换是否根据发送指令的语言显示对应界面；别名 `/toggle_locale_by_command` |
+| `/内置指令` | 所有人 | 打开内置指令面板 |
 
 ## 面板按钮
 
@@ -51,7 +50,6 @@
 | `description` | text | `AstrBot 内置指令速查` | 面板简介；留空或保持默认时按界面语言显示 |
 | `show_commands` | bool | `true` | 是否展示指令列表 |
 | `max_commands` | int | `20` | 最多展示指令数 |
-| `locale_by_command` | bool | `true` | 开启时 `/内置指令` 固定显示简体；关闭后跟随系统语言 |
 | `panel_width` | int | `520` | 面板宽度（像素），填 `0` 关闭 |
 | `docs_url` | string | `https://docs.astrbot.app` | 官方文档按钮链接 |
 | `github_url` | string | `https://github.com/AstrBotDevs/AstrBot` | GitHub 按钮链接 |
@@ -61,13 +59,12 @@
 - 卡片里的输入框指令项在 QQ 端无法设置「仅发送者可点」，因此全部显示；发送后由 AstrBot 服务端按指令权限校验。
 - 群聊 / 频道底部按钮通过 QQ 键盘权限限制仅发送者可点击。
 - 单聊因 QQ 平台对 `specify_user_ids` 支持不稳定，改为按钮可点击 + 服务端权限校验兜底。
-- `/指令语言开关` 使用 `ADMIN` 权限过滤器。
 
 ## 界面语言
 
-- 发送 `/内置指令`、`/介绍` 或 `/指令面板`：简体中文界面
-- 关闭 `/指令语言开关` 后跟随 AstrBot 系统语言（系统为英文时显示英文界面）
+- 界面语言跟随 AstrBot 系统语言：中文系统显示简体中文，英文系统显示英文
 - 其他语言（如 `zh-TW`）会回退到简体中文界面
+- 面板内可通过底部 `刷新面板` 按钮刷新当前语言界面
 
 ## 目录结构
 
@@ -82,7 +79,7 @@ astrbot_plugin_intro_card/
 └── .astrbot-plugin/i18n/   # 插件市场元数据本地化
 ```
 
-- 界面文案、回复文案、内置指令介绍、面板图标与短标签都放在 `locales/<locale>.json`
+- 面板文案、内置指令介绍、面板图标与短标签都放在 `locales/<locale>.json`
 - 语言包缺失的键会自动回退到 `zh-CN`
 - 新增语言：复制 `locales/zh-CN.json` 翻译后保存为 `locales/<locale>.json`，再把 locale 加入 `main.py` 的 `_SUPPORTED_LOCALES` 与 `_norm_locale`
 

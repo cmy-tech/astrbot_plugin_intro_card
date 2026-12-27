@@ -17,11 +17,6 @@
     },
     "action_fallback": "Send /intro to reopen the command panel."
   },
-  "reply": {
-    "on": "on",
-    "off": "off",
-    "locale_switch": "Command-language interface switching is now {state}."
-  },
   "builtin_descriptions": {
     "help": "Show help information",
     "sid": "Get the session ID and related info",

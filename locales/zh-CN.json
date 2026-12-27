@@ -17,11 +17,6 @@
     },
     "action_fallback": "发送 /内置指令 可重新打开内置指令面板。"
   },
-  "reply": {
-    "on": "开启",
-    "off": "关闭",
-    "locale_switch": "按指令语言切换界面已{state}。"
-  },
   "builtin_descriptions": {
     "help": "显示帮助信息",
     "sid": "获取会话 ID 及相关信息",

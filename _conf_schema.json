@@ -23,12 +23,6 @@
     "default": 20,
     "hint": "卡片中最多展示多少条指令"
   },
-  "locale_by_command": {
-    "description": "按指令语言切换界面",
-    "type": "bool",
-    "default": true,
-    "hint": "开启后 /内置指令 固定显示简体；关闭后跟随 AstrBot 系统语言。也可用 /指令语言开关 切换"
-  },
   "panel_width": {
     "description": "面板宽度",
     "type": "int",

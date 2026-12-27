@@ -132,9 +132,6 @@ _LOCALES = _load_locales()
 _PANEL_I18N: dict[str, dict] = {
     loc: data.get("panel", {}) for loc, data in _LOCALES.items()
 }
-_REPLY_I18N: dict[str, dict[str, str]] = {
-    loc: data.get("reply", {}) for loc, data in _LOCALES.items()
-}
 _BUILTIN_DESCRIPTIONS_I18N: dict[str, dict[str, str]] = {
     loc: data.get("builtin_descriptions", {}) for loc, data in _LOCALES.items()
 }
@@ -163,15 +160,6 @@ def _panel_item(handler_name: str, locale: str = "zh-CN") -> tuple[str, str] | N
     return None
 
 
-def _reply_text(locale: str | None, key: str, **kwargs) -> str:
-    loc = _norm_locale(locale)
-    template = _REPLY_I18N[loc].get(key) or _REPLY_I18N[_FALLBACK_LOCALE].get(key, key)
-    try:
-        return template.format(**kwargs)
-    except Exception:
-        return template
-
-
 class IntroCard(star.Star):
     """以可点击的卡片面板展示 AstrBot 内置指令。"""
 
@@ -195,13 +183,7 @@ class IntroCard(star.Star):
             self.panel_width = max(0, int(config.get("panel_width", 520)))
         except (TypeError, ValueError):
             self.panel_width = 520
-        self.config = config
         self._locale_pref: dict[str, str] = {}
-
-    async def _reply_locale(self, event: AstrMessageEvent) -> str:
-        return self._locale_pref.get(
-            event.unified_msg_origin
-        ) or await self._get_locale(event)
 
     async def _get_locale(self, event: AstrMessageEvent | None) -> str:
         if event is None:
@@ -344,21 +326,6 @@ class IntroCard(star.Star):
                 buttons=buttons, action_timeout=300, fallback_text=b["fallback"]
             )
         ]
-
-    def _save_config(self) -> None:
-        save = getattr(self.config, "save_config", None)
-        if callable(save):
-            try:
-                save()
-            except Exception as exc:
-                logger.warning(f"[intro_card] 保存插件配置失败: {exc}")
-
-    def _flip(self, key: str, default: bool = False) -> bool:
-        """翻转布尔配置项并保存，返回新值。"""
-        new_value = not bool(self.config.get(key, default))
-        self.config[key] = new_value
-        self._save_config()
-        return new_value
 
     async def _build_markdown_result(self, locale: str = "zh-CN") -> MessageEventResult:
         """构建可点击的内置指令面板卡片（一行一条，带介绍）。"""
@@ -609,25 +576,10 @@ class IntroCard(star.Star):
             return False
         return True
 
-    @filter.command(
-        "内置指令",
-        alias={"介绍", "指令面板"},
-    )
+    @filter.command("内置指令")
     async def builtin_panel(self, event: AstrMessageEvent):
         """打开内置指令面板（卡片消息）"""
-        first = ""
-        try:
-            first = (event.message_str or "").strip().split()[0]
-        except Exception:
-            first = ""
-        if self.config.get("locale_by_command", True) and first in (
-            "内置指令",
-            "介绍",
-            "指令面板",
-        ):
-            locale = "zh-CN"
-        else:
-            locale = await self._get_locale(event)
+        locale = await self._get_locale(event)
         self._locale_pref[event.unified_msg_origin] = locale
         if await self._try_send_raw_panel(event, locale):
             event.stop_event()
@@ -644,15 +596,3 @@ class IntroCard(star.Star):
             event.stop_event()
             return
         yield await self._build_markdown_result(locale)
-
-    @filter.permission_type(filter.PermissionType.ADMIN)
-    @filter.command("指令语言开关", alias={"toggle_locale_by_command"})
-    async def toggle_locale_by_command(self, event: AstrMessageEvent):
-        """切换是否根据指令语言显示界面"""
-        locale = await self._reply_locale(event)
-        state = _reply_text(
-            locale, "on" if self._flip("locale_by_command", True) else "off"
-        )
-        yield event.plain_result(
-            _reply_text(locale, "locale_switch", state=state)
-        ).use_t2i(False)
