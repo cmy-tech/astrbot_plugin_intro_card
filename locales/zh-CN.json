@@ -5,11 +5,9 @@
     "current_version": "**当前版本**",
     "perm_legend": "🔒 管理员 · 👥 群聊管理员 · 🔀 跟随对话隔离",
     "click_tip": "点击指令名填入输入框，发送后生效",
-    "version_line": "{label} v{version}（{category}）",
+    "version_line": "{label} v{version}",
     "btn_refresh": "刷新面板",
     "btn_docs": "官方文档",
-    "stable": "正式版",
-    "beta": "测试版",
     "categories": {
       "常用": "常用",
       "对话": "对话",

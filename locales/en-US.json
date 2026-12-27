@@ -5,11 +5,9 @@
     "current_version": "**Current Version**",
     "perm_legend": "🔒 Admin · 👥 Group Admin · 🔀 Follow Isolation",
     "click_tip": "Click a command name to insert it into the input box",
-    "version_line": "{label} v{version} ({category})",
+    "version_line": "{label} v{version}",
     "btn_refresh": "Refresh",
     "btn_docs": "Docs",
-    "stable": "Stable",
-    "beta": "Beta",
     "categories": {
       "常用": "Common",
       "对话": "Chat",

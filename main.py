@@ -94,12 +94,6 @@ _FALLBACK_LOCALE = "zh-CN"
 _SUPPORTED_LOCALES: tuple[str, ...] = ("zh-CN", "en-US")
 
 
-def _channel_label(locale: str, channel: str) -> str:
-    """返回 stable / beta 在当前语言下的显示名称。"""
-    t = _PANEL_I18N[_norm_locale(locale)]
-    return t["beta"] if channel == "beta" else t["stable"]
-
-
 def _read_locale_file(locale: str) -> dict:
     path = _LOCALES_DIR / f"{locale}.json"
     try:
@@ -366,14 +360,6 @@ class IntroCard(star.Star):
         self._save_config()
         return new_value
 
-    @staticmethod
-    def _version_category(version: str) -> str:
-        """根据版本号后缀判断版本分类：stable / beta。"""
-        lower = version.lower()
-        if any(tag in lower for tag in ("alpha", "beta", "rc", "pre", "dev")):
-            return "beta"
-        return "stable"
-
     async def _build_markdown_result(self, locale: str = "zh-CN") -> MessageEventResult:
         """构建可点击的内置指令面板卡片（一行一条，带介绍）。"""
         text = await self._build_markdown_text(locale)
@@ -406,23 +392,12 @@ class IntroCard(star.Star):
         except Exception:
             dashboard_version = None
 
-        def cat_label(version: str) -> str:
-            return t[self._version_category(version)]
-
         lines.append(
-            t["version_line"].format(
-                label=t["current_version"],
-                version=VERSION,
-                category=cat_label(VERSION),
-            )
+            t["version_line"].format(label=t["current_version"], version=VERSION)
         )
         if dashboard_version:
             lines.append(
-                t["version_line"].format(
-                    label="**WebUI**",
-                    version=dashboard_version,
-                    category=cat_label(dashboard_version),
-                )
+                t["version_line"].format(label="**WebUI**", version=dashboard_version)
             )
         has_permission_mark = False
         if self.show_commands:
