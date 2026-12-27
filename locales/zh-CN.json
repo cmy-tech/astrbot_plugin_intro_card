@@ -7,6 +7,7 @@
     "latest_beta": "最新测试版",
     "perm_legend": "🔒 管理员 · 👥 群聊管理员 · 🔀 跟随对话隔离",
     "click_tip": "点击指令名填入输入框，发送后生效",
+    "version_line": "{label} v{version}（{category}）",
     "btn_update": "🔒更新AstrBot",
     "btn_auto": "🔒自动更新:{state}",
     "btn_channel": "🔒分类:{channel}",

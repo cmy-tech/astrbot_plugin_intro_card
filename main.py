@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import re
 import threading
@@ -36,8 +37,6 @@ except Exception:  # pragma: no cover - 非 QQ 官方环境
 
 _LATEST_RELEASE_API = "https://api.github.com/repos/AstrBotDevs/AstrBot/releases/latest"
 _RELEASES_API = "https://api.github.com/repos/AstrBotDevs/AstrBot/releases?per_page=20"
-_CHANNEL_LABELS: dict[str, str] = {"stable": "正式版", "beta": "测试版"}
-
 # 指令分类/权限等内部常量；面板文案与指令图标、短标签见 locales/<locale>.json。
 
 # 无法读取指令列表时使用的兜底清单：(handler 方法名, 指令名)。
@@ -108,6 +107,12 @@ _FALLBACK_LOCALE = "zh-CN"
 _SUPPORTED_LOCALES: tuple[str, ...] = ("zh-CN", "en-US")
 
 
+def _channel_label(locale: str, channel: str) -> str:
+    """返回 stable / beta 在当前语言下的显示名称。"""
+    t = _PANEL_I18N[_norm_locale(locale)]
+    return t["beta"] if channel == "beta" else t["stable"]
+
+
 def _read_locale_file(locale: str) -> dict:
     path = _LOCALES_DIR / f"{locale}.json"
     try:
@@ -165,13 +170,12 @@ def _norm_locale(locale: str | None) -> str:
     return _FALLBACK_LOCALE
 
 
-def _panel_item(
-    handler_name: str, locale: str = "zh-CN"
-) -> tuple[str, str] | None:
+def _panel_item(handler_name: str, locale: str = "zh-CN") -> tuple[str, str] | None:
     """返回指令在面板中的 (图标, 短标签)。"""
-    items = _PANEL_ITEMS_I18N.get(_norm_locale(locale)) or _PANEL_ITEMS_I18N[
-        _FALLBACK_LOCALE
-    ]
+    items = (
+        _PANEL_ITEMS_I18N.get(_norm_locale(locale))
+        or _PANEL_ITEMS_I18N[_FALLBACK_LOCALE]
+    )
     value = items.get(handler_name)
     if isinstance(value, (list, tuple)) and len(value) == 2:
         return str(value[0]), str(value[1])
@@ -180,14 +184,11 @@ def _panel_item(
 
 def _reply_text(locale: str | None, key: str, **kwargs) -> str:
     loc = _norm_locale(locale)
-    template = _REPLY_I18N[loc].get(key) or _REPLY_I18N[_FALLBACK_LOCALE].get(
-        key, key
-    )
+    template = _REPLY_I18N[loc].get(key) or _REPLY_I18N[_FALLBACK_LOCALE].get(key, key)
     try:
         return template.format(**kwargs)
     except Exception:
         return template
-
 
 
 class IntroCard(star.Star):
@@ -210,9 +211,6 @@ class IntroCard(star.Star):
             config.get("github_url", "https://github.com/AstrBotDevs/AstrBot") or ""
         ).strip()
         self.check_update = bool(config.get("check_update", True))
-        self.locale_by_command = bool(config.get("locale_by_command", True))
-        self.show_stable_latest = bool(config.get("show_stable_latest", True))
-        self.show_beta_latest = bool(config.get("show_beta_latest", True))
         try:
             self.panel_width = max(0, int(config.get("panel_width", 520)))
         except (TypeError, ValueError):
@@ -226,12 +224,7 @@ class IntroCard(star.Star):
         self._notify_umo = ""
         self._locale_pref: dict[str, str] = {}
         self._update_task: asyncio.Task | None = None
-        try:
-            self._update_task = asyncio.get_running_loop().create_task(
-                self._update_loop()
-            )
-        except RuntimeError:
-            self._update_task = None
+        self._ensure_update_loop()
 
     async def terminate(self) -> None:
         """停止后台定时更新任务。"""
@@ -241,12 +234,10 @@ class IntroCard(star.Star):
     def _ensure_update_loop(self) -> None:
         if self._update_task is not None and not self._update_task.done():
             return
-        try:
+        with contextlib.suppress(RuntimeError):
             self._update_task = asyncio.get_running_loop().create_task(
                 self._update_loop()
             )
-        except RuntimeError:
-            pass
 
     async def _reply_locale(self, event: AstrMessageEvent) -> str:
         return self._locale_pref.get(
@@ -262,13 +253,11 @@ class IntroCard(star.Star):
         except Exception:
             return "zh-CN"
 
-    async def _collect_commands(
-        self, locale: str = "zh-CN"
-    ) -> tuple[list[dict], int]:
+    async def _collect_commands(self, locale: str = "zh-CN") -> list[dict]:
         """收集当前启用的内置指令。
 
         Returns:
-            (指令列表, 可用指令总数)；每个元素包含 name/desc/icon/label。
+            指令列表，每个元素包含 name/desc/icon/permission/category。
         """
         try:
             from astrbot.core.star import command_management
@@ -278,11 +267,21 @@ class IntroCard(star.Star):
             logger.debug(f"[intro_card] 读取指令列表失败，使用内置指令: {exc}")
             commands = []
 
+        def build(handler_name: str, name: str, desc: str, permission: str) -> dict:
+            panel_item = _panel_item(handler_name, locale)
+            return {
+                "name": name,
+                "desc": desc,
+                "icon": panel_item[0] if panel_item else "🔹",
+                "permission": permission,
+                "category": _COMMAND_CATEGORIES.get(handler_name, "其他"),
+            }
+
         result: list[dict] = []
         seen: set[str] = set()
-        total = 0
-
         for item in commands:
+            if len(result) >= self.max_commands:
+                break
             if not item.get("enabled") or item.get("has_conflict"):
                 continue
             if item.get("type") == "sub_command" or item.get("parent_signature"):
@@ -293,51 +292,27 @@ class IntroCard(star.Star):
             if not name or name in seen:
                 continue
             seen.add(name)
-            total += 1
-            if len(result) >= self.max_commands:
-                continue
             handler_name = item.get("handler_name") or ""
-            desc = self._get_command_description(handler_name, item, locale)
-            icon, label = _panel_item(handler_name, locale) or (
-                "🔹",
-                desc or name,
-            )
             result.append(
-                {
-                    "name": name,
-                    "desc": desc,
-                    "icon": icon,
-                    "label": label,
-                    "permission": item.get("permission") or "everyone",
-                    "category": _COMMAND_CATEGORIES.get(handler_name, "其他"),
-                }
+                build(
+                    handler_name,
+                    name,
+                    self._get_command_description(handler_name, item, locale),
+                    item.get("permission") or "everyone",
+                )
             )
 
         if not result:
-            for handler_name, name in _FALLBACK_COMMANDS:
-                if len(result) >= self.max_commands:
-                    break
-                desc = self._get_command_description(handler_name, {}, locale)
-                icon, label = _panel_item(handler_name, locale) or (
-                    "🔹",
-                    desc or name,
-                )
+            for handler_name, name in _FALLBACK_COMMANDS[: self.max_commands]:
                 result.append(
-                    {
-                        "name": name,
-                        "desc": desc,
-                        "icon": icon,
-                        "label": label,
-                        "permission": _FALLBACK_PERMISSIONS.get(
-                            handler_name, "everyone"
-                        ),
-                        "category": _COMMAND_CATEGORIES.get(
-                            handler_name, "其他"
-                        ),
-                    }
+                    build(
+                        handler_name,
+                        name,
+                        self._get_command_description(handler_name, {}, locale),
+                        _FALLBACK_PERMISSIONS.get(handler_name, "everyone"),
+                    )
                 )
-            total = max(total, len(result))
-        return result, total
+        return result
 
     @staticmethod
     def _get_command_description(
@@ -352,9 +327,7 @@ class IntroCard(star.Star):
             try:
                 from astrbot.builtin_stars.builtin_commands.i18n import MESSAGES
 
-                translated = MESSAGES.get(locale, {}).get(
-                    f"command.{handler_name}"
-                )
+                translated = MESSAGES.get(locale, {}).get(f"command.{handler_name}")
                 if translated:
                     return str(translated)
             except Exception:
@@ -364,76 +337,81 @@ class IntroCard(star.Star):
         raw_desc = (item.get("description") or "").strip().splitlines()
         return raw_desc[0].strip() if raw_desc else ""
 
-    def _cmd_input(self, command: str, label: str) -> str:
+    @staticmethod
+    def _cmd_input(command: str) -> str:
         """生成 QQ 官方 Markdown 参数指令标签（点击后填入输入框）。"""
-        text = quote(command, safe="")
-        show = quote(label, safe="")
-        return f'<qqbot-cmd-input text="{text}" show="{show}" />'
+        value = quote(command, safe="")
+        return f'<qqbot-cmd-input text="{value}" show="{value}" />'
+
+    def _panel_texts(self, locale: str = "zh-CN") -> dict:
+        """面板按钮的当前文案与开关状态，供卡片按钮与原始键盘共用。"""
+        t = _PANEL_I18N[_norm_locale(locale)]
+        auto_on = bool(self.config.get("auto_update", False))
+        scheduled_on = bool(self.config.get("scheduled_update", False))
+        scheduled_time = (
+            str(self.config.get("scheduled_update_time", "04:00")).strip() or "04:00"
+        )
+        return {
+            "auto_on": auto_on,
+            "scheduled_on": scheduled_on,
+            "update": t["btn_update"],
+            "auto": t["btn_auto"].format(
+                state=t["state_on"] if auto_on else t["state_off"]
+            ),
+            "channel": t["btn_channel"].format(
+                channel=_channel_label(
+                    locale, self.config.get("update_channel", "stable")
+                )
+            ),
+            "scheduled": t["btn_scheduled"].format(
+                state=t["state_on"] if scheduled_on else t["state_off"],
+                time=scheduled_time,
+            ),
+            "refresh": t["btn_refresh"],
+            "docs": t["btn_docs"],
+            "fallback": t.get("action_fallback")
+            or _PANEL_I18N[_FALLBACK_LOCALE].get("action_fallback", ""),
+        }
 
     def _build_action_rows(self, locale: str = "zh-CN") -> list[Comp.ActionRow]:
         """构建底部按钮行（更新 / 自动更新 / 分类 / 定时 + 原按钮行）。"""
-        locale = _norm_locale(locale)
-        t = _PANEL_I18N[locale]
-        auto_on = bool(self.config.get("auto_update", False))
-        scheduled_on = bool(self.config.get("scheduled_update", False))
-        channel = self.config.get("update_channel", "stable")
-        channel_label = t["beta"] if channel == "beta" else t["stable"]
-        scheduled_time = str(
-            self.config.get("scheduled_update_time", "04:00")
-        ).strip() or "04:00"
-        state = t["state_on"] if auto_on else t["state_off"]
-        sched_state = t["state_on"] if scheduled_on else t["state_off"]
-        update_buttons: list[Comp.Button] = [
+        b = self._panel_texts(locale)
+
+        def callback_button(
+            button_id: str, label: str, active: bool = False
+        ) -> Comp.Button:
+            return Comp.Button(
+                id=button_id,
+                label=label,
+                action=Comp.Button.CallbackAction(data={}),
+                style=(
+                    Comp.Button.Style.SUCCESS if active else Comp.Button.Style.DEFAULT
+                ),
+            )
+
+        update_buttons = [
             Comp.Button(
                 id="intro_card:update_astrbot",
-                label=t["btn_update"],
+                label=b["update"],
                 action=Comp.Button.CallbackAction(data={}),
                 style=Comp.Button.Style.PRIMARY,
             ),
-            Comp.Button(
-                id="intro_card:toggle_auto_update",
-                label=t["btn_auto"].format(state=state),
-                action=Comp.Button.CallbackAction(data={}),
-                style=(
-                    Comp.Button.Style.SUCCESS
-                    if auto_on
-                    else Comp.Button.Style.DEFAULT
-                ),
+            callback_button("intro_card:toggle_auto_update", b["auto"], b["auto_on"]),
+        ]
+        schedule_buttons = [
+            callback_button("intro_card:toggle_update_channel", b["channel"]),
+            callback_button(
+                "intro_card:toggle_scheduled_update",
+                b["scheduled"],
+                b["scheduled_on"],
             ),
         ]
-        schedule_buttons: list[Comp.Button] = [
-            Comp.Button(
-                id="intro_card:toggle_update_channel",
-                label=t["btn_channel"].format(channel=channel_label),
-                action=Comp.Button.CallbackAction(data={}),
-                style=Comp.Button.Style.DEFAULT,
-            ),
-            Comp.Button(
-                id="intro_card:toggle_scheduled_update",
-                label=t["btn_scheduled"].format(
-                    state=sched_state, time=scheduled_time
-                ),
-                action=Comp.Button.CallbackAction(data={}),
-                style=(
-                    Comp.Button.Style.SUCCESS
-                    if scheduled_on
-                    else Comp.Button.Style.DEFAULT
-                ),
-            ),
-        ]
-        buttons: list[Comp.Button] = [
-            Comp.Button(
-                id="intro_card:refresh",
-                label=t["btn_refresh"],
-                action=Comp.Button.CallbackAction(data={}),
-                style=Comp.Button.Style.DEFAULT,
-            )
-        ]
+        buttons = [callback_button("intro_card:refresh", b["refresh"])]
         if self.docs_url:
             buttons.append(
                 Comp.Button(
                     id="intro_card:docs",
-                    label=t["btn_docs"],
+                    label=b["docs"],
                     action=Comp.Button.UrlAction(url=self.docs_url),
                 )
             )
@@ -445,25 +423,9 @@ class IntroCard(star.Star):
                     action=Comp.Button.UrlAction(url=self.github_url),
                 )
             )
-        fallback = t.get("action_fallback") or _PANEL_I18N[_FALLBACK_LOCALE].get(
-            "action_fallback", "发送 /内置指令 可重新打开内置指令面板。"
-        )
         return [
-            Comp.ActionRow(
-                buttons=update_buttons,
-                action_timeout=300,
-                fallback_text=fallback,
-            ),
-            Comp.ActionRow(
-                buttons=schedule_buttons,
-                action_timeout=300,
-                fallback_text=fallback,
-            ),
-            Comp.ActionRow(
-                buttons=buttons,
-                action_timeout=300,
-                fallback_text=fallback,
-            ),
+            Comp.ActionRow(buttons=row, action_timeout=300, fallback_text=b["fallback"])
+            for row in (update_buttons, schedule_buttons, buttons)
         ]
 
     def _save_config(self) -> None:
@@ -473,6 +435,22 @@ class IntroCard(star.Star):
                 save()
             except Exception as exc:
                 logger.warning(f"[intro_card] 保存插件配置失败: {exc}")
+
+    def _flip(self, key: str, default: bool = False) -> bool:
+        """翻转布尔配置项并保存，返回新值。"""
+        new_value = not bool(self.config.get(key, default))
+        self.config[key] = new_value
+        self._save_config()
+        return new_value
+
+    @staticmethod
+    def _admin_denied(
+        event: AstrMessageEvent, locale: str
+    ) -> MessageEventResult | None:
+        """非管理员时返回权限提示结果，管理员返回 None。"""
+        if event.is_admin():
+            return None
+        return event.plain_result(_reply_text(locale, "admin_only")).use_t2i(False)
 
     async def _notify(self, umo: str, text: str) -> None:
         if not umo:
@@ -566,9 +544,12 @@ class IntroCard(star.Star):
                     now = datetime.now()
                     handled = False
                     if self.config.get("scheduled_update", False):
-                        target = str(
-                            self.config.get("scheduled_update_time", "04:00")
-                        ).strip() or "04:00"
+                        target = (
+                            str(
+                                self.config.get("scheduled_update_time", "04:00")
+                            ).strip()
+                            or "04:00"
+                        )
                         date_key = now.strftime("%Y-%m-%d")
                         if (
                             now.strftime("%H:%M") == target
@@ -595,20 +576,19 @@ class IntroCard(star.Star):
             pass
 
     @staticmethod
+    @staticmethod
     def _version_category(version: str) -> str:
-        """根据版本号后缀判断版本分类。"""
+        """根据版本号后缀判断版本分类：stable / beta。"""
         lower = version.lower()
         if any(tag in lower for tag in ("alpha", "beta", "rc", "pre", "dev")):
-            return "测试版"
-        return "正式版"
+            return "beta"
+        return "stable"
 
     @staticmethod
     def _version_sort_key(version: str) -> tuple:
         """版本号排序键：正式版优先于同版本号的测试版。"""
         value = version.lstrip("v").strip()
-        m = re.match(
-            r"(\d+)(?:\.(\d+))?(?:\.(\d+))?(?:\.(\d+))?(.*)$", value
-        )
+        m = re.match(r"(\d+)(?:\.(\d+))?(?:\.(\d+))?(?:\.(\d+))?(.*)$", value)
         if not m:
             return ((0, 0, 0, 0), 0, "")
         nums = tuple(int(part or 0) for part in m.groups()[:4])
@@ -621,6 +601,22 @@ class IntroCard(star.Star):
         nums = re.findall(r"\d+", version.lstrip("v"))
         return tuple(int(n) for n in nums[:4]) if nums else (0,)
 
+    @staticmethod
+    async def _github_get_json(url: str):
+        """请求 GitHub API 并返回 JSON，非 200 时返回 None。"""
+        timeout = aiohttp.ClientTimeout(total=3)
+        headers = {
+            "Accept": "application/vnd.github+json",
+            "User-Agent": "AstrBot-intro-card-plugin",
+        }
+        async with (
+            aiohttp.ClientSession(timeout=timeout, trust_env=True) as session,
+            session.get(url, headers=headers) as resp,
+        ):
+            if resp.status != 200:
+                return None
+            return await resp.json()
+
     async def _fetch_release_tags(self) -> list[str]:
         """获取最近的 Release 标签列表（60 秒缓存）。"""
         now = time.monotonic()
@@ -629,23 +625,15 @@ class IntroCard(star.Star):
             return cached
         tags: list[str] = []
         try:
-            timeout = aiohttp.ClientTimeout(total=3)
-            headers = {
-                "Accept": "application/vnd.github+json",
-                "User-Agent": "AstrBot-intro-card-plugin",
-            }
-            async with aiohttp.ClientSession(timeout=timeout, trust_env=True) as session:
-                async with session.get(_RELEASES_API, headers=headers) as resp:
-                    if resp.status == 200:
-                        data = await resp.json()
-                        if isinstance(data, list):
-                            tags = [
-                                str(item.get("tag_name") or "").strip()
-                                for item in data
-                                if isinstance(item, dict)
-                                and item.get("tag_name")
-                                and not item.get("draft")
-                            ]
+            data = await self._github_get_json(_RELEASES_API)
+            if isinstance(data, list):
+                tags = [
+                    str(item.get("tag_name") or "").strip()
+                    for item in data
+                    if isinstance(item, dict)
+                    and item.get("tag_name")
+                    and not item.get("draft")
+                ]
         except Exception as exc:
             logger.debug(f"[intro_card] 获取 Release 列表失败: {exc}")
         self._releases_cache = (now, tags)
@@ -668,24 +656,12 @@ class IntroCard(star.Star):
                     latest_tag = max(valid_tags, key=self._version_sort_key)
                     latest = latest_tag.lstrip("v") or None
             else:
-                timeout = aiohttp.ClientTimeout(total=3)
-                headers = {
-                    "Accept": "application/vnd.github+json",
-                    "User-Agent": "AstrBot-intro-card-plugin",
-                }
-                async with aiohttp.ClientSession(
-                    timeout=timeout, trust_env=True
-                ) as session:
-                    async with session.get(
-                        _LATEST_RELEASE_API, headers=headers
-                    ) as resp:
-                        if resp.status == 200:
-                            data = await resp.json()
-                            tag = str(data.get("tag_name") or "").strip()
-                            latest = tag.lstrip("v") or None
+                data = await self._github_get_json(_LATEST_RELEASE_API)
+                tag = str((data or {}).get("tag_name") or "").strip()
+                latest = tag.lstrip("v") or None
                 if not latest:
                     for tag in tags:
-                        if self._version_category(tag) == "正式版":
+                        if self._version_category(tag) == "stable":
                             latest = tag.lstrip("v") or None
                             break
         except Exception as exc:
@@ -693,9 +669,7 @@ class IntroCard(star.Star):
         self._latest_cache[channel] = (now, latest)
         return latest
 
-    async def _build_markdown_result(
-        self, locale: str = "zh-CN"
-    ) -> MessageEventResult:
+    async def _build_markdown_result(self, locale: str = "zh-CN") -> MessageEventResult:
         """构建可点击的内置指令面板卡片（一行一条，带介绍）。"""
         text = await self._build_markdown_text(locale)
         chain = [
@@ -731,18 +705,22 @@ class IntroCard(star.Star):
             dashboard_version = None
 
         def cat_label(version: str) -> str:
-            return (
-                t["beta"]
-                if self._version_category(version) == "测试版"
-                else t["stable"]
-            )
+            return t[self._version_category(version)]
 
         lines.append(
-            f"{t['current_version']} v{VERSION}（{cat_label(VERSION)}）"
+            t["version_line"].format(
+                label=t["current_version"],
+                version=VERSION,
+                category=cat_label(VERSION),
+            )
         )
         if dashboard_version:
             lines.append(
-                f"**WebUI** {dashboard_version}（{cat_label(dashboard_version)}）"
+                t["version_line"].format(
+                    label="**WebUI**",
+                    version=dashboard_version,
+                    category=cat_label(dashboard_version),
+                )
             )
         if self.check_update:
             if self.config.get("show_stable_latest", True):
@@ -756,7 +734,7 @@ class IntroCard(star.Star):
 
         has_permission_mark = False
         if self.show_commands:
-            commands, total = await self._collect_commands(locale)
+            commands = await self._collect_commands(locale)
             if commands:
                 grouped: dict[str, list[dict]] = {c: [] for c in _CATEGORY_ORDER}
                 for cmd in commands:
@@ -769,7 +747,7 @@ class IntroCard(star.Star):
                     cat_name = t["categories"].get(category, category)
                     lines.extend(["", f"**{icon} {cat_name}**"])
                     for cmd in group:
-                        item = self._cmd_input("/" + cmd["name"], "/" + cmd["name"])
+                        item = self._cmd_input("/" + cmd["name"])
                         permission_mark = _PERMISSION_MARKS.get(
                             cmd.get("permission") or "everyone", ""
                         )
@@ -777,9 +755,7 @@ class IntroCard(star.Star):
                             has_permission_mark = True
                         desc = cmd["desc"]
                         suffix = f" — {desc}" if desc else ""
-                        lines.append(
-                            f"- {cmd['icon']} {item}{suffix}{permission_mark}"
-                        )
+                        lines.append(f"- {cmd['icon']} {item}{suffix}{permission_mark}")
         lines.append("")
         if has_permission_mark:
             lines.extend([t["perm_legend"], ""])
@@ -794,17 +770,8 @@ class IntroCard(star.Star):
         restrict_sender: bool = False,
     ) -> dict:
         """构建 QQ 原始 keyboard：群聊/频道限制仅发送者可点。"""
-        locale = _norm_locale(locale)
-        t = _PANEL_I18N[locale]
-        auto_on = bool(self.config.get("auto_update", False))
-        scheduled_on = bool(self.config.get("scheduled_update", False))
-        channel = self.config.get("update_channel", "stable")
-        channel_label = t["beta"] if channel == "beta" else t["stable"]
-        scheduled_time = str(
-            self.config.get("scheduled_update_time", "04:00")
-        ).strip() or "04:00"
-        state = t["state_on"] if auto_on else t["state_off"]
-        sched_state = t["state_on"] if scheduled_on else t["state_off"]
+        t = _PANEL_I18N[_norm_locale(locale)]
+        b = self._panel_texts(locale)
 
         def permission(allowed: bool = True) -> dict:
             # 单聊对 specify_user_ids 支持不稳定，改用服务端权限校验兜底；
@@ -833,19 +800,28 @@ class IntroCard(star.Star):
             style: int = 0,
             allowed: bool = True,
         ) -> dict:
-            item = {"id": button_id, **render(label, style)}
-            item["action"] = {
-                "type": 2,
-                "permission": permission(allowed),
-                "data": command,
-                "enter": False,
+            return {
+                "id": button_id,
+                **render(label, style),
+                "action": {
+                    "type": 2,
+                    "permission": permission(allowed),
+                    "data": command,
+                    "enter": False,
+                },
             }
-            return item
 
-        refresh_btn = {
-            "id": "intro_card:refresh",
-            **render(t["btn_refresh"], 0),
-        }
+        def url_button(button_id: str, label: str, url: str) -> dict:
+            return {
+                "id": button_id,
+                **render(label, 0),
+                "action": {
+                    "type": 0,
+                    "permission": permission(True),
+                    "data": url,
+                },
+            }
+
         try:
             from astrbot.core.platform.button_interaction import (
                 encode_button_callback,
@@ -856,74 +832,44 @@ class IntroCard(star.Star):
             )
         except Exception:
             refresh_data = "intro_card:refresh"
-        refresh_btn["action"] = {
-            "type": 1,
-            "permission": permission(True),
-            "data": refresh_data,
+        refresh_btn = {
+            "id": "intro_card:refresh",
+            **render(b["refresh"], 0),
+            "action": {
+                "type": 1,
+                "permission": permission(True),
+                "data": refresh_data,
+            },
         }
 
         row1 = [
-            cmd_button(
-                "cmd_update_astrbot",
-                t["btn_update"],
-                t["cmd_update"],
-                3,
-                allowed=is_admin,
-            ),
+            cmd_button("cmd_update_astrbot", b["update"], t["cmd_update"], 3, is_admin),
             cmd_button(
                 "cmd_auto_update",
-                t["btn_auto"].format(state=state),
+                b["auto"],
                 t["cmd_auto"],
-                1 if auto_on else 0,
-                allowed=is_admin,
+                1 if b["auto_on"] else 0,
+                is_admin,
             ),
         ]
         row2 = [
             cmd_button(
-                "cmd_update_channel",
-                t["btn_channel"].format(channel=channel_label),
-                t["cmd_channel"],
-                0,
-                allowed=is_admin,
+                "cmd_update_channel", b["channel"], t["cmd_channel"], 0, is_admin
             ),
             cmd_button(
                 "cmd_scheduled_update",
-                t["btn_scheduled"].format(
-                    state=sched_state, time=scheduled_time
-                ),
+                b["scheduled"],
                 t["cmd_scheduled"],
-                1 if scheduled_on else 0,
-                allowed=is_admin,
+                1 if b["scheduled_on"] else 0,
+                is_admin,
             ),
         ]
         row3 = [refresh_btn]
         if self.docs_url:
-            row3.append(
-                {
-                    "id": "intro_card:docs",
-                    **render(t["btn_docs"], 0),
-                    "action": {
-                        "type": 0,
-                        "permission": permission(True),
-                        "data": self.docs_url,
-                    },
-                }
-            )
+            row3.append(url_button("intro_card:docs", b["docs"], self.docs_url))
         if self.github_url:
-            row3.append(
-                {
-                    "id": "intro_card:github",
-                    **render("GitHub", 0),
-                    "action": {
-                        "type": 0,
-                        "permission": permission(True),
-                        "data": self.github_url,
-                    },
-                }
-            )
-        return {
-            "content": {"rows": [{"buttons": row1}, {"buttons": row2}, {"buttons": row3}]}
-        }
+            row3.append(url_button("intro_card:github", "GitHub", self.github_url))
+        return {"content": {"rows": [{"buttons": row} for row in (row1, row2, row3)]}}
 
     async def _post_qq_api(self, api, route: Route, payload: dict) -> None:
         result = await api._http.request(route, json=payload)
@@ -939,10 +885,7 @@ class IntroCard(star.Star):
         self, event: AstrMessageEvent, locale: str = "zh-CN"
     ) -> bool:
         """QQ 官方平台：发送带指令按钮的 Markdown 面板。"""
-        if (
-            botpy is None
-            or event.get_platform_name() != "qq_official"
-        ):
+        if botpy is None or event.get_platform_name() != "qq_official":
             return False
         bot = getattr(event, "bot", None)
         api = getattr(bot, "api", None)
@@ -952,9 +895,7 @@ class IntroCard(star.Star):
         text = await self._build_markdown_text(locale)
         sender_id = str(event.get_sender_id() or "")
         restrict_sender = False
-        if isinstance(raw, botpy.message.GroupMessage) or isinstance(
-            raw, botpy.message.Message
-        ):
+        if isinstance(raw, (botpy.message.GroupMessage, botpy.message.Message)):
             restrict_sender = True
         elif Interaction is not None and isinstance(raw, Interaction):
             restrict_sender = raw.scene in ("group", "guild")
@@ -1039,7 +980,11 @@ class IntroCard(star.Star):
                     payload["msg_seq"] = seq
                     await self._post_qq_api(
                         api,
-                        Route("POST", "/v2/users/{openid}/messages", openid=raw.user_openid),
+                        Route(
+                            "POST",
+                            "/v2/users/{openid}/messages",
+                            openid=raw.user_openid,
+                        ),
                         payload,
                     )
             else:
@@ -1089,7 +1034,9 @@ class IntroCard(star.Star):
         """刷新内置指令面板"""
         self._notify_umo = event.unified_msg_origin
         self._ensure_update_loop()
-        locale = self._locale_pref.get(event.unified_msg_origin) or await self._get_locale(event)
+        locale = self._locale_pref.get(
+            event.unified_msg_origin
+        ) or await self._get_locale(event)
         if await self._try_send_raw_panel(event, locale):
             event.stop_event()
             return
@@ -1100,10 +1047,9 @@ class IntroCard(star.Star):
         """按钮：更新 AstrBot"""
         self._notify_umo = event.unified_msg_origin
         locale = await self._reply_locale(event)
-        if not event.is_admin():
-            yield event.plain_result(
-                _reply_text(locale, "admin_only")
-            ).use_t2i(False)
+        denied = self._admin_denied(event, locale)
+        if denied is not None:
+            yield denied
             return
         await event.send(
             MessageChain()
@@ -1117,14 +1063,11 @@ class IntroCard(star.Star):
         """按钮：切换自动更新开关"""
         self._notify_umo = event.unified_msg_origin
         locale = await self._reply_locale(event)
-        if not event.is_admin():
-            yield event.plain_result(
-                _reply_text(locale, "admin_only")
-            ).use_t2i(False)
+        denied = self._admin_denied(event, locale)
+        if denied is not None:
+            yield denied
             return
-        new_value = not bool(self.config.get("auto_update", False))
-        self.config["auto_update"] = new_value
-        self._save_config()
+        new_value = self._flip("auto_update")
         state = _reply_text(locale, "on" if new_value else "off")
         yield event.plain_result(
             _reply_text(locale, "auto_state_plain", state=state)
@@ -1135,19 +1078,20 @@ class IntroCard(star.Star):
         """按钮：切换更新版本分类"""
         self._notify_umo = event.unified_msg_origin
         locale = await self._reply_locale(event)
-        if not event.is_admin():
-            yield event.plain_result(
-                _reply_text(locale, "admin_only")
-            ).use_t2i(False)
+        denied = self._admin_denied(event, locale)
+        if denied is not None:
+            yield denied
             return
         current = self.config.get("update_channel", "stable")
-        new_value = "beta" if current != "beta" else "stable"
+        new_value = "stable" if current == "beta" else "beta"
         self.config["update_channel"] = new_value
         self._save_config()
-        t = _PANEL_I18N[_norm_locale(locale)]
-        channel_label = t["beta"] if new_value == "beta" else t["stable"]
         yield event.plain_result(
-            _reply_text(locale, "channel_switched", channel=channel_label)
+            _reply_text(
+                locale,
+                "channel_switched",
+                channel=_channel_label(locale, new_value),
+            )
         ).use_t2i(False)
 
     @filter.button_action("intro_card:toggle_scheduled_update")
@@ -1155,14 +1099,11 @@ class IntroCard(star.Star):
         """按钮：切换定时更新开关"""
         self._notify_umo = event.unified_msg_origin
         locale = await self._reply_locale(event)
-        if not event.is_admin():
-            yield event.plain_result(
-                _reply_text(locale, "admin_only")
-            ).use_t2i(False)
+        denied = self._admin_denied(event, locale)
+        if denied is not None:
+            yield denied
             return
-        new_value = not bool(self.config.get("scheduled_update", False))
-        self.config["scheduled_update"] = new_value
-        self._save_config()
+        new_value = self._flip("scheduled_update")
         state = _reply_text(locale, "on" if new_value else "off")
         target = self.config.get("scheduled_update_time", "04:00")
         yield event.plain_result(
@@ -1179,9 +1120,7 @@ class IntroCard(star.Star):
         try:
             tags = await self._fetch_release_tags()
             valid = [
-                tag
-                for tag in tags
-                if tag and self._version_category(tag) == "测试版"
+                tag for tag in tags if tag and self._version_category(tag) == "beta"
             ]
             if valid:
                 latest = max(valid, key=self._version_sort_key).lstrip("v") or None
@@ -1221,12 +1160,8 @@ class IntroCard(star.Star):
         return None
 
     @filter.permission_type(filter.PermissionType.ADMIN)
-    @filter.command(
-        "更新astrbot", alias={"update_astrbot", "更新AstrBot"}
-    )
-    async def update_astrbot(
-        self, event: AstrMessageEvent, arg: str | None = None
-    ):
+    @filter.command("更新astrbot", alias={"update_astrbot", "更新AstrBot"})
+    async def update_astrbot(self, event: AstrMessageEvent, arg: str | None = None):
         """检查并更新 AstrBot 到最新版本"""
         self._notify_umo = event.unified_msg_origin
         locale = await self._reply_locale(event)
@@ -1239,51 +1174,40 @@ class IntroCard(star.Star):
         await self._perform_update(event.unified_msg_origin, channel, locale)
 
     @filter.permission_type(filter.PermissionType.ADMIN)
-    @filter.command(
-        "指令语言开关", alias={"toggle_locale_by_command"}
-    )
+    @filter.command("指令语言开关", alias={"toggle_locale_by_command"})
     async def toggle_locale_by_command(self, event: AstrMessageEvent):
         """切换是否根据指令语言显示界面"""
         locale = await self._reply_locale(event)
-        new_value = not bool(self.config.get("locale_by_command", True))
-        self.config["locale_by_command"] = new_value
-        self._save_config()
-        state = _reply_text(locale, "on" if new_value else "off")
+        state = _reply_text(
+            locale, "on" if self._flip("locale_by_command", True) else "off"
+        )
         yield event.plain_result(
             _reply_text(locale, "locale_switch", state=state)
         ).use_t2i(False)
 
     @filter.permission_type(filter.PermissionType.ADMIN)
-    @filter.command(
-        "正式版开关", alias={"toggle_stable_latest"}
-    )
+    @filter.command("正式版开关", alias={"toggle_stable_latest"})
     async def toggle_stable_latest(self, event: AstrMessageEvent):
         """切换面板是否显示最新正式版"""
         locale = await self._reply_locale(event)
-        new_value = not bool(self.config.get("show_stable_latest", True))
-        self.config["show_stable_latest"] = new_value
-        self._save_config()
-        self.show_stable_latest = new_value
-        state = _reply_text(locale, "on" if new_value else "off")
+        state = _reply_text(
+            locale, "on" if self._flip("show_stable_latest", True) else "off"
+        )
         yield event.plain_result(
             _reply_text(locale, "stable_show", state=state)
         ).use_t2i(False)
 
     @filter.permission_type(filter.PermissionType.ADMIN)
-    @filter.command(
-        "测试版开关", alias={"toggle_beta_latest"}
-    )
+    @filter.command("测试版开关", alias={"toggle_beta_latest"})
     async def toggle_beta_latest(self, event: AstrMessageEvent):
         """切换面板是否显示最新测试版"""
         locale = await self._reply_locale(event)
-        new_value = not bool(self.config.get("show_beta_latest", True))
-        self.config["show_beta_latest"] = new_value
-        self._save_config()
-        self.show_beta_latest = new_value
-        state = _reply_text(locale, "on" if new_value else "off")
-        yield event.plain_result(
-            _reply_text(locale, "beta_show", state=state)
-        ).use_t2i(False)
+        state = _reply_text(
+            locale, "on" if self._flip("show_beta_latest", True) else "off"
+        )
+        yield event.plain_result(_reply_text(locale, "beta_show", state=state)).use_t2i(
+            False
+        )
 
     @filter.permission_type(filter.PermissionType.ADMIN)
     @filter.command("更新分类", alias={"update_channel"})
@@ -1295,20 +1219,20 @@ class IntroCard(star.Star):
         locale = await self._reply_locale(event)
         current = self.config.get("update_channel", "stable")
         parsed = self._parse_channel(arg or "") if arg else None
-        new_value = parsed or ("beta" if current != "beta" else "stable")
+        new_value = parsed or ("stable" if current == "beta" else "beta")
         self.config["update_channel"] = new_value
         self._save_config()
-        t = _PANEL_I18N[_norm_locale(locale)]
-        channel_label = t["beta"] if new_value == "beta" else t["stable"]
         yield event.plain_result(
-            _reply_text(locale, "channel_switched", channel=channel_label)
+            _reply_text(
+                locale,
+                "channel_switched",
+                channel=_channel_label(locale, new_value),
+            )
         ).use_t2i(False)
 
     @filter.permission_type(filter.PermissionType.ADMIN)
     @filter.command("自动更新", alias={"auto_update"})
-    async def toggle_auto_update(
-        self, event: AstrMessageEvent, arg: str | None = None
-    ):
+    async def toggle_auto_update(self, event: AstrMessageEvent, arg: str | None = None):
         """切换自动更新开关"""
         self._notify_umo = event.unified_msg_origin
         locale = await self._reply_locale(event)
@@ -1323,15 +1247,14 @@ class IntroCard(star.Star):
         self.config["auto_update"] = new_value
         self._save_config()
         state = _reply_text(locale, "on" if new_value else "off")
-        t = _PANEL_I18N[_norm_locale(locale)]
-        channel_label = (
-            t["beta"]
-            if self.config.get("update_channel", "stable") == "beta"
-            else t["stable"]
-        )
         yield event.plain_result(
             _reply_text(
-                locale, "auto_state", state=state, channel=channel_label
+                locale,
+                "auto_state",
+                state=state,
+                channel=_channel_label(
+                    locale, self.config.get("update_channel", "stable")
+                ),
             )
         ).use_t2i(False)
 

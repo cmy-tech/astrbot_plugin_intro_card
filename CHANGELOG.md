@@ -2,6 +2,17 @@
 
 > 本插件内容（代码、文案与文档）全由 AI 模型 DeepSeek 生成；内容可自由修改、二创与分发。
 
+## v1.1.1
+
+### 优化
+- 清理无用代码：删除未使用的 `_CHANNEL_LABELS`、`locale_by_command`/`show_stable_latest`/`show_beta_latest` 三个未读取的实例属性，以及 `_collect_commands` 未使用的 `total` 返回值与 `label` 字段。
+- `_cmd_input` 去掉重复的 `label` 参数，指令图标统一从语言包读取。
+- 抽出 `_panel_texts` 统一计算按钮文案与开关状态，卡片按钮与 QQ 原始键盘共用，消除重复逻辑。
+- 抽出 `_github_get_json` 复用 GitHub API 请求，去掉两处重复的 aiohttp 代码。
+- 版本分类内部值由中文改为 `stable` / `beta`（显示名仍由语言包提供）；新增 `version_line` 文案键，英文界面版本行改用半角括号。
+- 抽出 `_flip`（翻转并保存布尔配置）、`_admin_denied`（非管理员提示）与 `_channel_label` 辅助函数，精简按钮与开关指令处理器；`__init__` 复用 `_ensure_update_loop`。
+- 使用 `ruff format` 统一代码格式，`main.py` 行数由 1367 行降至 1290 行。
+
 ## v1.1.0
 
 ### 变更
