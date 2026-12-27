@@ -3,8 +3,8 @@
     "default_title": "Built-in Command Panel",
     "default_description": "AstrBot built-in commands quick reference",
     "current_version": "**Current Version**",
-    "perm_legend": "🔒 Admin · 👥 Group Admin · 🔀 Follow Isolation",
-    "click_tip": "Click a command name to insert it into the input box",
+    "perm_legend": "🔒 Admin only · 👥 Group admin only · 🔀 Per-session isolation",
+    "click_tip": "Click a command name to fill it in, then send",
     "version_line": "{label} v{version}",
     "btn_refresh": "Refresh",
     "btn_docs": "Docs",
@@ -15,14 +15,14 @@
       "管理": "Admin",
       "其他": "Other"
     },
-    "action_fallback": "Send /intro to reopen the command panel."
+    "action_fallback": "Send /内置指令 to reopen the panel."
   },
   "builtin_descriptions": {
-    "help": "Show help information",
-    "sid": "Get the session ID and related info",
-    "name": "Set the display name for the current UMO",
+    "help": "Show help",
+    "sid": "Get the current session ID and related info",
+    "name": "Set the display name of the current session",
     "reset": "Clear the current conversation context",
-    "stop": "Stop the current agent run",
+    "stop": "Stop the current agent task",
     "new_conv": "Start a new conversation",
     "stats": "Show token usage for the current conversation",
     "provider": "View or switch the model provider",
@@ -31,49 +31,16 @@
     "unset_variable": "Remove a session variable"
   },
   "panel_items": {
-    "help": [
-      "📖",
-      "Help"
-    ],
-    "sid": [
-      "🪪",
-      "Session Info"
-    ],
-    "name": [
-      "🏷️",
-      "Session Alias"
-    ],
-    "reset": [
-      "🧹",
-      "Reset Chat"
-    ],
-    "stop": [
-      "⏹️",
-      "Stop Task"
-    ],
-    "new_conv": [
-      "✨",
-      "New Chat"
-    ],
-    "stats": [
-      "📊",
-      "Usage Stats"
-    ],
-    "provider": [
-      "🔄",
-      "Switch Model"
-    ],
-    "update_dashboard": [
-      "⬆️",
-      "Update Panel"
-    ],
-    "set_variable": [
-      "📝",
-      "Set Variable"
-    ],
-    "unset_variable": [
-      "🗑️",
-      "Remove Variable"
-    ]
+    "help": "📖",
+    "sid": "🪪",
+    "name": "🏷️",
+    "reset": "🧹",
+    "stop": "⏹️",
+    "new_conv": "✨",
+    "stats": "📊",
+    "provider": "🔄",
+    "update_dashboard": "⬆️",
+    "set_variable": "📝",
+    "unset_variable": "🗑️"
   }
 }

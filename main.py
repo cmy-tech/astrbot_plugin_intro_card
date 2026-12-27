@@ -136,7 +136,7 @@ _BUILTIN_DESCRIPTIONS_I18N: dict[str, dict[str, str]] = {
     loc: data.get("builtin_descriptions", {}) for loc, data in _LOCALES.items()
 }
 _BUILTIN_DESCRIPTIONS: dict[str, str] = _BUILTIN_DESCRIPTIONS_I18N[_FALLBACK_LOCALE]
-_PANEL_ITEMS_I18N: dict[str, dict[str, list[str]]] = {
+_PANEL_ITEMS_I18N: dict[str, dict[str, str]] = {
     loc: data.get("panel_items", {}) for loc, data in _LOCALES.items()
 }
 
@@ -148,16 +148,14 @@ def _norm_locale(locale: str | None) -> str:
     return _FALLBACK_LOCALE
 
 
-def _panel_item(handler_name: str, locale: str = "zh-CN") -> tuple[str, str] | None:
-    """返回指令在面板中的 (图标, 短标签)。"""
+def _panel_icon(handler_name: str, locale: str = "zh-CN") -> str | None:
+    """返回指令在面板中的图标。"""
     items = (
         _PANEL_ITEMS_I18N.get(_norm_locale(locale))
         or _PANEL_ITEMS_I18N[_FALLBACK_LOCALE]
     )
     value = items.get(handler_name)
-    if isinstance(value, (list, tuple)) and len(value) == 2:
-        return str(value[0]), str(value[1])
-    return None
+    return str(value) if value else None
 
 
 class IntroCard(star.Star):
@@ -209,11 +207,10 @@ class IntroCard(star.Star):
             commands = []
 
         def build(handler_name: str, name: str, desc: str, permission: str) -> dict:
-            panel_item = _panel_item(handler_name, locale)
             return {
                 "name": name,
                 "desc": desc,
-                "icon": panel_item[0] if panel_item else "🔹",
+                "icon": _panel_icon(handler_name, locale) or "🔹",
                 "permission": permission,
                 "category": _COMMAND_CATEGORIES.get(handler_name, "其他"),
             }

@@ -3,8 +3,8 @@
     "default_title": "内置指令面板",
     "default_description": "AstrBot 内置指令速查",
     "current_version": "**当前版本**",
-    "perm_legend": "🔒 管理员 · 👥 群聊管理员 · 🔀 跟随对话隔离",
-    "click_tip": "点击指令名填入输入框，发送后生效",
+    "perm_legend": "🔒 仅管理员 · 👥 仅群聊管理员 · 🔀 按会话隔离",
+    "click_tip": "点击指令名可填入输入框，发送后生效",
     "version_line": "{label} v{version}",
     "btn_refresh": "刷新面板",
     "btn_docs": "官方文档",
@@ -15,65 +15,32 @@
       "管理": "管理",
       "其他": "其他"
     },
-    "action_fallback": "发送 /内置指令 可重新打开内置指令面板。"
+    "action_fallback": "发送 /内置指令 可重新打开面板。"
   },
   "builtin_descriptions": {
     "help": "显示帮助信息",
-    "sid": "获取会话 ID 及相关信息",
-    "name": "设置当前 UMO 的显示名称",
+    "sid": "获取当前会话 ID 等信息",
+    "name": "设置当前会话的显示名称",
     "reset": "清空当前对话的上下文",
-    "stop": "停止 Agent 执行",
+    "stop": "停止当前 Agent 任务",
     "new_conv": "创建新对话",
-    "stats": "显示当前对话的 Token 用量统计",
+    "stats": "查看当前对话的 Token 用量",
     "provider": "查看或切换模型提供商",
     "update_dashboard": "更新 AstrBot 管理面板",
-    "set_variable": "设置会话变量",
-    "unset_variable": "移除会话变量"
+    "set_variable": "设置当前会话变量",
+    "unset_variable": "移除当前会话变量"
   },
   "panel_items": {
-    "help": [
-      "📖",
-      "帮助"
-    ],
-    "sid": [
-      "🪪",
-      "会话信息"
-    ],
-    "name": [
-      "🏷️",
-      "会话别名"
-    ],
-    "reset": [
-      "🧹",
-      "重置对话"
-    ],
-    "stop": [
-      "⏹️",
-      "停止任务"
-    ],
-    "new_conv": [
-      "✨",
-      "新对话"
-    ],
-    "stats": [
-      "📊",
-      "用量统计"
-    ],
-    "provider": [
-      "🔄",
-      "切换模型"
-    ],
-    "update_dashboard": [
-      "⬆️",
-      "更新面板"
-    ],
-    "set_variable": [
-      "📝",
-      "设置变量"
-    ],
-    "unset_variable": [
-      "🗑️",
-      "移除变量"
-    ]
+    "help": "📖",
+    "sid": "🪪",
+    "name": "🏷️",
+    "reset": "🧹",
+    "stop": "⏹️",
+    "new_conv": "✨",
+    "stats": "📊",
+    "provider": "🔄",
+    "update_dashboard": "⬆️",
+    "set_variable": "📝",
+    "unset_variable": "🗑️"
   }
 }

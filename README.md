@@ -79,7 +79,7 @@ astrbot_plugin_intro_card/
 └── .astrbot-plugin/i18n/   # 插件市场元数据本地化
 ```
 
-- 面板文案、内置指令介绍、面板图标与短标签都放在 `locales/<locale>.json`
+- 面板文案、内置指令介绍与指令图标都放在 `locales/<locale>.json`
 - 语言包缺失的键会自动回退到 `zh-CN`
 - 新增语言：复制 `locales/zh-CN.json` 翻译后保存为 `locales/<locale>.json`，再把 locale 加入 `main.py` 的 `_SUPPORTED_LOCALES` 与 `_norm_locale`
 
